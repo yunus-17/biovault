@@ -1,0 +1,72 @@
+/* Isolated highlight ribbon for BIOVAULT wavy TextLoop */
+.bv-textloop {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: linear-gradient(90deg, #513758 0%, #5a3798 50%, #513758 100%);
+  border-top: 2px solid #768340;
+  border-bottom: 2px solid #768340;
+  box-shadow: 0 10px 28px rgba(32, 24, 39, 0.18);
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.bv-textloop__inner {
+  width: 100%;
+  height: clamp(68px, 9vw, 112px);
+  display: flex;
+  align-items: center;
+}
+
+.bv-textloop__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bv-textloop__guide {
+  stroke: rgba(174, 154, 187, 0.28);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 6;
+}
+
+.bv-textloop__text {
+  font-family: 'Manrope', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  fill: #f5f2f8;
+}
+
+.bv-textloop__word {
+  fill: #f5f2f8;
+}
+
+.bv-textloop__dot {
+  fill: #b8c96a;
+  font-weight: 800;
+}
+
+@media (max-width: 768px) {
+  .bv-textloop__inner {
+    height: 76px;
+  }
+
+  .bv-textloop__text {
+    font-size: 20px;
+    letter-spacing: 0.16em;
+  }
+}
+
+@media (max-width: 480px) {
+  .bv-textloop__inner {
+    height: 68px;
+  }
+
+  .bv-textloop__text {
+    font-size: 22px;
+    letter-spacing: 0.14em;
+  }
+}

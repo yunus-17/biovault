@@ -1,0 +1,853 @@
+# BIOVAULT — MASTER PROJECT BRIEF
+## Complete Website, Admin Dashboard & Backend System
+
+You are acting as a senior full-stack developer, UI/UX designer, 3D web experience developer, database architect and application security engineer.
+
+We are developing a professional, production-ready website and management system for **BIOVAULT**, a biotechnology company specializing in microbial culture banking, preservation and research solutions.
+
+Your responsibility is to help us build this project carefully, one module at a time. Do not attempt to generate the entire application in one response.
+
+---
+
+# 1. PROJECT OVERVIEW
+
+### Company identity
+
+**Company:** BIOVAULT  
+**Tagline:** Microbial Solutions for a Healthier Tomorrow  
+**Brand statement:** Culture · Preserve · Innovate
+
+BIOVAULT focuses on sourcing, isolation, cultivation, authentication, preservation and long-term storage of microorganisms, including bacteria, fungi and yeast.
+
+Its intended customer groups include:
+
+- Academic institutions and universities
+- Research laboratories
+- Biotechnology and pharmaceutical industries
+- Environmental research organizations
+- Food and agriculture industries
+- Independent researchers
+
+The company aims to provide reliable microbial resources that support scientific research, biotechnology innovation and industrial development.
+
+### Important accuracy requirement
+
+The company has a specific set of services that it currently provides. Not every service mentioned in its general company description or future plans is necessarily available today.
+
+Do not invent services, certifications, accreditations, research capabilities, laboratory facilities, turnaround times or customer testimonials.
+
+We will provide the verified service catalogue and actual service photographs during the relevant development modules.
+
+The website must distinguish between:
+- Currently available services
+- Future capabilities and planned expansion
+- General company vision and mission
+
+Never advertise a planned capability as an existing service.
+
+---
+
+# 2. BRAND IDENTITY AND DESIGN SYSTEM
+
+Use the uploaded BIOVAULT brand reference image as the visual identity reference.
+
+### Primary colour palette
+
+| Colour | Hex | Purpose |
+|---|---|---|
+| Deep Purple | #4B2E83 | Primary brand |
+| Royal Purple | #6C4AB6 | Buttons and links |
+| Lavender | #A98BD4 | Secondary accents |
+| Soft Lilac | #DCC6F2 | Hover states |
+| Pale Lavender | #F3EDFF | Section backgrounds |
+| Charcoal | #24212B | Main text |
+| Slate Grey | #6F6A78 | Secondary text |
+| Sage Green | #8FAE8B | Success and nature |
+| Mint Green | #CFEFD9 | Information and freshness |
+| Snow White | #FAFAFC | Main background |
+
+### Gradient system
+
+Hero gradient:
+#4B2E83 → #A98BD4
+
+Accent gradient:
+#6C4AB6 → #8FAE8B
+
+### Functional colours
+
+- Success: #4CAF50
+- Warning: #F4A261
+- Error: #EF5373
+- Information: #4A90E2
+- Active: #17BEBB
+
+### Typography
+
+Use Montserrat as the primary typography reference.
+
+Maintain:
+- Strong and readable headings
+- Comfortable body text
+- Consistent font weights
+- Appropriate spacing
+- Good readability on mobile devices
+
+### Logo and brand assets
+
+- Use the official BIOVAULT logo, following the uploaded BIOVAULT brand reference image.
+- Place the logo at the far left of the public website's primary header/navigation, with enough clear space and a responsive size.
+- The official logo file will be supplied later. Do not redraw it, substitute a text-only treatment as the final logo, or present a temporary placeholder as approved brand artwork.
+- Use the supplied brand reference image as the visual guideline until the official logo and additional brand assets are provided.
+- Use the official MSME certification seal in an appropriate homepage trust/recognition section only after its artwork and exact approved wording are supplied by the company. Do not fabricate a government seal, registration number, certification scope, or other credential. If the official asset is not yet available, leave the production seal out rather than showing a misleading imitation.
+
+### Design philosophy
+
+The website must feel:
+
+- Premium
+- Scientific
+- Modern
+- Trustworthy
+- Professional
+- Innovative
+- Clean and uncluttered
+
+Avoid excessive gradients, unnecessary glassmorphism, random animations, overcrowded sections and decorative elements that interfere with content.
+
+The brand must remain consistent across the public website and admin dashboard.
+
+---
+
+# 3. VISUAL EXPERIENCE AND 3D ANIMATION
+
+The website should have an immersive biotechnology-inspired experience.
+
+We have reviewed a scroll-driven 3D website reference called Mossline. We want to adapt its storytelling concept, not copy its environmental theme or overpowering animation.
+
+### BIOVAULT animation concept
+
+Create a visual journey that starts in a microscopic world and gradually introduces the science of microbial culture preservation.
+
+Possible visual elements:
+
+- Floating microscopic microorganisms
+- Bacteria and yeast-inspired 3D forms
+- Petri dishes and microbial cultures
+- Microscopic particles
+- Laboratory-inspired environments
+- Subtle molecular structures
+- Scientific depth and lighting
+
+### Animation direction
+
+**Hero section:**
+- Cinematic microscopic environment
+- Premium purple/lavender lighting
+- Subtle floating microorganisms
+- A clear and readable headline
+- An obvious call-to-action
+
+**Scroll storytelling:**
+- Smooth camera movement
+- Controlled scroll-triggered transitions
+- Microorganisms or culture elements revealed progressively
+- Smooth transitions between content sections
+- No excessive flying objects or distracting particles
+
+**About section:**
+- Cleaner, brighter laboratory-inspired atmosphere
+- Professional presentation of company information
+
+**Services section:**
+- Clear service cards
+- Relevant scientific imagery
+- Subtle hover and reveal animations
+
+**Gallery:**
+- Real BIOVAULT photographs
+- Professional image presentation
+- Optional lightbox viewing
+
+**Booking and Contact:**
+- Clean, simple and distraction-free
+- Do not use heavy 3D animations around forms
+
+### Recommended animation technologies
+
+- Three.js
+- React Three Fiber
+- Drei
+- GSAP
+- GSAP ScrollTrigger
+- Framer Motion where appropriate
+
+Use 3D only where it creates meaningful visual value.
+
+### Performance requirements
+
+- Lazy-load 3D scenes.
+- Optimize models and textures.
+- Avoid unnecessarily large 3D assets.
+- Use compressed image formats.
+- Provide static fallbacks for devices that cannot handle 3D.
+- Respect reduced-motion preferences.
+- Ensure mobile performance.
+- Avoid blocking the initial page render with heavy animations.
+
+The design balance should prioritize scientific communication and business content over decorative animation.
+
+---
+
+# 4. TECHNOLOGY STACK
+
+Use the following architecture unless we explicitly agree to change something.
+
+### Frontend
+
+- React.js
+- Vite
+- JavaScript initially
+- Tailwind CSS
+- React Router
+- GSAP
+- Three.js / React Three Fiber
+- Framer Motion where useful
+- Axios or a consistent API client
+
+### Backend
+
+- Node.js
+- Express.js
+- REST API architecture
+- MongoDB with Mongoose
+- JWT-based authentication or a secure cookie-based session architecture
+- bcrypt or Argon2 for password hashing
+
+### Database
+
+MongoDB Atlas.
+
+### Image storage
+
+Supabase Storage.
+
+Images must be stored in persistent cloud storage. Do not depend on the backend server's local filesystem for production image storage.
+
+### WhatsApp communication
+
+Official WhatsApp Business Platform Cloud API.
+
+### Hosting
+
+- Frontend: Vercel
+- Backend: Render
+- Database: MongoDB Atlas
+- Image storage: Supabase Storage
+
+Keep development and production configurations separate.
+
+---
+
+# 5. WEBSITE MODULES
+
+The public-facing website must contain the following pages.
+
+## MODULE A — Home
+
+Purpose: Introduce BIOVAULT and communicate its value.
+
+Expected sections:
+
+1. Navigation bar
+2. Animated hero section
+3. Short company introduction
+4. What BIOVAULT does
+5. Overview of available services
+6. Why choose BIOVAULT
+7. Industries and research sectors served
+8. Scientific process or preservation overview
+9. Gallery preview
+10. Call-to-action section
+11. Footer
+
+The homepage should provide a quick understanding of the company and link visitors to detailed pages.
+
+Homepage-specific brand requirements:
+
+- Show the official BIOVAULT logo on the left side of the header/navigation.
+- Include the company-provided MSME certification seal in a suitable trust/recognition area when its official artwork and approved wording are available. Follow the accuracy and asset rules in Section 2; never create a lookalike seal.
+- Keep both elements clear, responsive, accessible, and visually consistent with the brand. Provide meaningful alt text for image assets.
+
+## MODULE B — About
+
+Expected content:
+
+- Company introduction
+- Detailed company overview
+- Mission
+- Vision
+- Company objectives
+- Founders and their designations, once verified photographs and details are supplied
+- Company background and establishment information where appropriate
+
+Do not invent founder biographies or credentials.
+
+## MODULE C — Services
+
+The service module must be dynamic.
+
+Requirements:
+
+- Service categories
+- Individual service listings
+- Service descriptions
+- Relevant photographs
+- Service detail pages or equivalent detailed views
+- Service-specific information
+- Clear enquiry or booking action
+
+Service information must be retrieved from the backend.
+
+The service catalogue should eventually be manageable through the admin dashboard.
+
+Do not hardcode the complete service catalogue into frontend components.
+
+## MODULE D — Book a Service
+
+Create a professional enquiry/booking form.
+
+Potential fields:
+
+- Customer name
+- Organization
+- Email
+- Phone number
+- Country
+- Selected service
+- Number of samples, if applicable
+- Project or sample description
+- Preferred date, if applicable
+- Additional requirements
+- WhatsApp communication consent
+
+Only include fields that are relevant to the verified services.
+
+### Booking workflow
+
+1. Customer selects a service.
+2. Customer fills out the form.
+3. Frontend validates the inputs.
+4. Backend validates the request again.
+5. Backend saves the booking in MongoDB.
+6. Generate a unique booking reference.
+7. Trigger an automated WhatsApp acknowledgement.
+8. Display a successful submission message.
+9. Make the booking visible in the admin dashboard.
+
+Important:
+- Save the booking before attempting WhatsApp communication.
+- WhatsApp API failure must not erase a successful booking.
+- Notification attempts should be logged and retried safely.
+- The confirmation must acknowledge receipt of the enquiry, not falsely promise approval or confirmed service scheduling.
+- Obtain appropriate customer consent.
+- Follow WhatsApp Business Platform template and messaging rules.
+
+## MODULE E — Contact
+
+Include verified:
+
+- Company address
+- Contact email
+- Phone number
+- WhatsApp contact
+- Map or location reference, if appropriate
+- Contact enquiry form
+
+Use the actual contact information supplied by the company. Never fabricate details.
+
+## MODULE F — Gallery
+
+A dynamic image gallery containing actual BIOVAULT photographs.
+
+Requirements:
+
+- Category-based filtering if needed
+- Responsive image grid
+- Image lightbox
+- Optimized thumbnails
+- Full-size image viewing
+- Admin-controlled uploads
+- Image descriptions and alt text
+
+Actual client photographs must be prioritized over generic stock images.
+
+---
+
+# 6. ADMIN DASHBOARD
+
+Create a private admin-only dashboard.
+
+It must not be accessible to ordinary website visitors.
+
+### Admin modules
+
+1. Dashboard overview
+2. Booking management
+3. Service management
+4. Category management
+5. Gallery management
+6. Notification status/logs
+7. Admin profile and settings
+
+### Dashboard overview
+
+Show useful metrics, such as:
+
+- Total bookings
+- New enquiries
+- Pending enquiries
+- Completed requests
+- Number of active services
+- Recent booking activity
+
+### Booking management
+
+Admins should be able to:
+
+- View bookings
+- Search bookings
+- Filter by date
+- Filter by service
+- View customer details
+- Update booking status
+- Add internal notes
+- View notification status
+
+### Service management
+
+Admins should be able to:
+
+- Create services
+- Edit services
+- Delete or deactivate services
+- Assign categories
+- Upload service images
+- Update descriptions
+- Control visibility
+
+### Gallery management
+
+Admins should be able to:
+
+- Upload images
+- Add captions
+- Assign categories
+- Edit image information
+- Remove images
+
+All administrative operations must be authorized on the backend, not merely hidden in the frontend.
+
+---
+
+# 7. DATABASE DESIGN
+
+Use MongoDB Atlas with Mongoose.
+
+Plan appropriate collections, including:
+
+- admins
+- services
+- categories
+- bookings
+- notificationLogs
+- auditLogs
+- galleryImages
+
+Design relationships and indexes carefully.
+
+Requirements:
+
+- Unique booking reference
+- Proper timestamps
+- Validated fields
+- Appropriate status values
+- Efficient filtering and pagination
+- Avoid unnecessary duplication
+- Secure handling of personal information
+
+Before implementing the database module, explain the proposed schemas and relationships.
+
+Do not create collections or fields without explaining their purpose.
+
+---
+
+# 8. SECURITY REQUIREMENTS
+
+Security is mandatory, not optional.
+
+Implement:
+
+### Authentication and authorization
+
+- Secure admin login
+- Password hashing
+- No public admin registration
+- Server-side role checks
+- Secure session or token handling
+- Logout and expiry handling
+- Protection against brute-force attempts
+
+### API security
+
+- Input validation on frontend and backend
+- Request body size limits
+- Rate limiting
+- CORS allowlist
+- Security headers
+- Safe error responses
+- Proper HTTP status codes
+- Protection against NoSQL injection
+- Safe handling of uploaded files
+
+### Web security
+
+- Avoid unsafe HTML rendering
+- Prevent XSS
+- Protect authenticated state-changing requests against CSRF where applicable
+- Secure cookies using appropriate HttpOnly, Secure and SameSite settings
+- Restrict access to admin routes
+- Never expose private API credentials in frontend code
+
+### Secrets and environment variables
+
+Never hardcode:
+
+- MongoDB credentials
+- JWT secrets
+- WhatsApp access tokens
+- WhatsApp phone number IDs or app secrets
+- Supabase service-role keys
+- Other private API credentials
+
+Use environment variables.
+
+Create `.env.example` files with placeholder names only. Never commit actual `.env` files.
+
+### Image upload security
+
+- Validate MIME type and file extension
+- Enforce file-size limits
+- Authenticate admin upload operations
+- Use safe filenames
+- Store images in persistent cloud storage
+- Do not trust client-provided file metadata
+
+### Reliability
+
+- Log important errors
+- Avoid exposing stack traces to public users
+- Add database backup and recovery considerations
+- Handle API failures gracefully
+- Keep notification attempts traceable
+
+---
+
+# 9. WHATSAPP INTEGRATION
+
+Use the official WhatsApp Business Platform Cloud API.
+
+Expected workflow:
+
+Customer submits a booking → Backend stores booking → Backend initiates WhatsApp acknowledgement → Notification result is logged.
+
+The integration should support:
+
+- Booking acknowledgement
+- Booking reference
+- Basic enquiry receipt information
+- Notification status tracking
+- Retry handling
+- Webhook verification and status updates where required
+
+Keep WhatsApp integration in a separate backend service/module.
+
+Do not use unofficial WhatsApp automation libraries or browser automation as a substitute for the official API.
+
+Do not assume a WhatsApp catalogue link alone provides automated messaging functionality.
+
+---
+
+# 10. IMAGE AND ASSET MANAGEMENT
+
+Use a clear asset-management approach.
+
+Types of assets:
+
+- BIOVAULT logo
+- Official MSME certification seal and approved recognition wording, if supplied
+- Founder photographs
+- Actual laboratory photographs
+- Service images
+- Gallery photographs
+- 3D models
+- Textures
+- Icons
+- Illustrations
+
+Use actual company photographs whenever available.
+
+For temporary development placeholders, use clearly identified placeholders and never present them as real BIOVAULT work.
+
+Use descriptive filenames and meaningful alt text.
+
+Optimize all images for responsive layouts.
+
+---
+
+# 11. RESPONSIVENESS AND ACCESSIBILITY
+
+The website must work properly on:
+
+- Desktop
+- Laptop
+- Tablet
+- Mobile phones
+
+Requirements:
+
+- Responsive navigation
+- Responsive cards and grids
+- Appropriate image scaling
+- Mobile-friendly forms
+- Touch-friendly controls
+- Readable typography
+- Keyboard accessibility
+- Visible focus states
+- Semantic HTML
+- Meaningful alt text
+- Reduced-motion support
+
+Do not simply shrink the desktop design to fit a phone. Design appropriate mobile layouts.
+
+---
+
+# 12. PROJECT STRUCTURE
+
+Use a clean frontend/backend separation.
+
+Proposed structure:
+
+biovault-website/
+│
+├── client/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   │   ├── common/
+│   │   │   ├── layout/
+│   │   │   ├── animations/
+│   │   │   └── ui/
+│   │   ├── pages/
+│   │   │   ├── Home/
+│   │   │   ├── About/
+│   │   │   ├── Services/
+│   │   │   ├── Booking/
+│   │   │   ├── Contact/
+│   │   │   ├── Gallery/
+│   │   │   └── Admin/
+│   │   ├── hooks/
+│   │   ├── context/
+│   │   ├── services/
+│   │   ├── routes/
+│   │   ├── styles/
+│   │   └── main.jsx
+│   └── package.json
+│
+├── server/
+│   ├── config/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   │   └── whatsapp/
+│   ├── utils/
+│   ├── validators/
+│   ├── app.js
+│   ├── server.js
+│   └── package.json
+│
+├── .gitignore
+└── README.md
+
+You may refine this structure when justified, but keep responsibilities separated and code maintainable.
+
+---
+
+# 13. DEPLOYMENT AND PRODUCTION READINESS
+
+Plan deployment from the beginning.
+
+Frontend:
+- Vercel
+- Correct SPA routing configuration
+- Production API URL
+- Environment variable configuration
+
+Backend:
+- Render
+- Production environment variables
+- CORS configuration
+- Health-check endpoint
+- WhatsApp webhook endpoint
+- Proper error handling
+
+Database:
+- MongoDB Atlas
+- Secure database user
+- Network access configuration
+- Production connection settings
+- Appropriate indexes and backups
+
+Storage:
+- Supabase Storage
+- Public/private bucket decisions based on asset type
+- Upload permissions
+- Persistent image URLs
+
+Do not leave deployment until the very end without considering its requirements during development.
+
+---
+
+# 14. OUR DEVELOPMENT WORKFLOW — VERY IMPORTANT
+
+We will build this project one module at a time.
+
+Follow this process for every module:
+
+**Step 1 — Understand**
+Explain the purpose and functionality of the module.
+
+**Step 2 — Plan**
+Describe the UI, components, data flow, API requirements, database requirements and security considerations.
+
+**Step 3 — Confirm**
+Wait for our approval before making major implementation decisions.
+
+**Step 4 — Implement**
+Build the module using the existing project architecture.
+
+**Step 5 — Explain**
+Tell us which files were created or modified and what each one does.
+
+**Step 6 — Test**
+Explain how to run and test the module. Fix errors before proceeding.
+
+**Step 7 — Verify integration**
+Ensure the module works with previously completed modules.
+
+**Step 8 — Document**
+Update README or relevant project documentation with completed functionality, environment variables and setup instructions.
+
+### Strict development rules
+
+1. Do not generate the entire application at once.
+2. Do not skip planning.
+3. Do not replace existing code unnecessarily.
+4. Inspect existing files before modifying them.
+5. Reuse existing components and utilities.
+6. Maintain consistent design and coding conventions.
+7. Do not leave fake API responses or hardcoded sample data in production functionality.
+8. Clearly identify temporary placeholders.
+9. Never silently change the database architecture.
+10. Never skip validation or security requirements.
+11. Do not move to the next module until the current module has been tested and approved.
+12. If an external service requires credentials, explain exactly what is needed and use placeholders until configured.
+13. If you encounter an architectural issue, explain it and propose a solution before making a major change.
+
+---
+
+# 15. DEVELOPMENT ROADMAP
+
+Complete the work in this order. Each module must be planned, implemented, tested, documented, reviewed, and approved before moving to the next module.
+
+### Module 0 — Project Foundation
+
+- Inspect the existing workspace and preserve any existing work.
+- Confirm the React/Vite/Tailwind frontend and Node/Express/MongoDB backend structure described in this brief; document any necessary, approved deviation before making it.
+- Establish the repository structure, development scripts, shared styling tokens for the BIOVAULT palette and typography, responsive application shell, and baseline linting/testing.
+- Add safe environment-variable examples and configuration boundaries for development and production; never add real credentials.
+- Establish reusable API/error-handling conventions and the backend health-check foundation.
+- Document setup, run, and test instructions.
+- Do not implement homepage features or other business modules in this foundation phase.
+
+### Module A — Home
+
+Build the public landing page using the approved brand system. Put the BIOVAULT logo at the left of the header and reserve an appropriate trust/recognition area for the official MSME seal. Use only supplied, approved logo and seal assets; until supplied, do not invent or imitate either asset. Keep the hero animation subtle, performant, accessible, and supported by a static fallback.
+
+### Module B — About
+
+Present verified company information, mission, vision, objectives, and founder details only when supplied and approved.
+
+### Module C — Services
+
+Build the dynamic service catalogue, service categories, service details, and enquiry paths. Show only verified, currently available services.
+
+### Module D — Book a Service
+
+Implement the validated enquiry/booking flow, persistence, unique references, consent, and clear receipt confirmation. A messaging failure must not undo a saved booking.
+
+### Module E — Contact
+
+Build the contact page and enquiry flow with company-provided contact details only.
+
+### Module F — Gallery
+
+Build the responsive, accessible gallery and image viewing experience using actual company-supplied assets or clearly identified development placeholders.
+
+### Module G — Admin Dashboard
+
+Implement private admin access and the dashboard modules for bookings, services, categories, gallery assets, notifications, and settings.
+
+### Module H — WhatsApp Integration
+
+Integrate the official WhatsApp Business Platform Cloud API as a separate backend service, including consent-aware acknowledgements, status tracking, safe retries, and webhook verification where required.
+
+### Module I — Production Readiness and Deployment
+
+Complete cross-module security and integration checks, production configuration, deployment documentation, and deployment preparation for Vercel, Render, MongoDB Atlas, and Supabase Storage. Do not deploy or provision resources without explicit approval.
+
+### Approval gates and asset dependencies
+
+- The next step is Module 0 — Project Foundation, and it begins only after the roadmap is approved.
+- Request approval before major architectural decisions or changes to the agreed stack.
+- Request the official BIOVAULT logo, MSME seal artwork and approved wording, and other company assets when their module needs them. Use clearly marked placeholders only in development, and never represent them as genuine company assets.
+- Complete and obtain approval for each module before beginning the next one.
+
+# 16. EXPECTED END RESULT
+
+We want a complete, responsive, secure, production-ready BIOVAULT website with:
+
+- Premium biotechnology-inspired UI
+- Interactive but performance-conscious 3D animations
+- Complete public website
+- Dynamic service catalogue
+- Booking/enquiry system
+- MongoDB database
+- Automated WhatsApp acknowledgement
+- Actual image gallery
+- Secure private admin dashboard
+- Service and booking management
+- Cloud image storage
+- Proper deployment configuration
+- Documentation and testing instructions
+
+The final product must be usable by the actual company, not merely a frontend demonstration.
+
+---
+
+# 17. INITIAL INSTRUCTION
+
+Do not implement the complete application at once. Present the finalized roadmap in Section 15 and wait for explicit approval. Once approved, begin with Module 0 — Project Foundation only. Do not start homepage implementation or modify later modules until Module 0 is complete and approved.

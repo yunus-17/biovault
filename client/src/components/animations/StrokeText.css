@@ -1,0 +1,23 @@
+.bv-stroketext {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  padding: 0.25rem 0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.bv-stroketext__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.bv-stroketext--shadow .bv-stroketext__svg {
+  filter: drop-shadow(0 6px 18px rgba(32, 24, 39, 0.16));
+}

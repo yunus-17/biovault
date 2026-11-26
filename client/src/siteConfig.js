@@ -1,0 +1,70 @@
+/**
+ * Centralized BIOVAULT site configuration.
+ * Replace temporary placeholder contact details, social URLs, and asset paths
+ * here once verified company information and files are supplied.
+ */
+export const siteConfig = {
+  brand: {
+    name: 'BIOVAULT',
+    tagline: 'Microbial Solutions for a Healthier Tomorrow',
+    statement: 'Culture · Preserve · Innovate',
+    logoSrc: '/brand/biovault-logo.jpeg',
+    logoAlt: 'BIOVAULT logo',
+  },
+
+  // Configurable future-page routes. Set `implemented: true` when each module is built.
+  routes: {
+    about: {
+      path: '/about',
+      label: 'About BIOVAULT',
+      implemented: true,
+      comingSoonTitle: 'About Page Coming Soon',
+      comingSoonMessage:
+        'The dedicated About BIOVAULT page (/about) is scheduled for a future module and is not routed in this homepage-only stage.',
+    },
+    services: {
+      path: '/services',
+      label: 'Services Catalogue',
+      implemented: true,
+      comingSoonTitle: 'Full Services Catalogue Coming Soon',
+      comingSoonMessage:
+        'The dynamic Services page (/services) will be connected in an upcoming module once the verified catalogue and backend APIs are integrated.',
+    },
+    gallery: {
+      path: '/gallery',
+      label: 'Laboratory Gallery',
+      implemented: false,
+      comingSoonTitle: 'Full Gallery Coming Soon',
+      comingSoonMessage:
+        'The complete Gallery page (/gallery) will be built in a future module using verified BIOVAULT laboratory photographs.',
+    },
+    order: {
+      path: '/order',
+      label: 'Order Now',
+      implemented: false,
+      comingSoonTitle: 'Order Page Coming Soon',
+      comingSoonMessage:
+        'The dedicated Order & Service Booking workflow (/order) is prepared for a later module and is not yet active on this homepage preview.',
+    },
+  },
+
+  // Temporary placeholders — replace with verified BIOVAULT contact information
+  contact: {
+    email: 'info@biovault-placeholder.example',
+    phone: '+00 0000 000000 (Placeholder)',
+    address: 'Laboratory address pending verification (Placeholder location)',
+    linkedinUrl: 'https://www.linkedin.com/company/biovault-placeholder/',
+    isPlaceholder: true,
+  },
+
+  trust: {
+    msmeNotice:
+      'MSME registration/certification status stated per company brief, subject to verification against the official supplied certificate.',
+    hasOfficialCertificate: false,
+  },
+};
+
+export const LINKEDIN_URL = siteConfig.contact.linkedinUrl;
+export const EMAIL = siteConfig.contact.email;
+export const PHONE = siteConfig.contact.phone;
+export const ADDRESS = siteConfig.contact.address;

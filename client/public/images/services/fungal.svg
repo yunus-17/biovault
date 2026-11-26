@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" role="img" aria-label="Fungal ID illustrative visual">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3D2568"/>
+      <stop offset="100%" stop-color="#513758"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#g)"/>
+  <circle cx="690" cy="90" r="130" fill="#AE9ABB" fill-opacity="0.12"/>
+  <circle cx="110" cy="380" r="150" fill="#AE9ABB" fill-opacity="0.10"/>
+  <circle cx="400" cy="185" r="92" stroke="#F5F2F8" stroke-opacity="0.55" stroke-width="2" stroke-dasharray="6 5" fill="rgba(174,154,187,0.08)"/><circle cx="400" cy="185" r="62" stroke="#AE9ABB" stroke-width="2.2" fill="none"/><circle cx="375" cy="170" r="10" fill="#AE9ABB" fill-opacity="0.85"/><circle cx="422" cy="198" r="14" fill="#F5F2F8" fill-opacity="0.35"/><circle cx="415" cy="158" r="6" fill="#AE9ABB" fill-opacity="0.8"/>
+  <text x="400" y="345" text-anchor="middle" font-family="Georgia, serif" font-size="24" fill="#F5F2F8" fill-opacity="0.92">Fungal ID</text>
+  <text x="400" y="374" text-anchor="middle" font-family="sans-serif" font-size="12" letter-spacing="3" fill="#AE9ABB" fill-opacity="0.85">ILLUSTRATIVE VISUAL</text>
+</svg>
