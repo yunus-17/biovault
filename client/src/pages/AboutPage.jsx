@@ -166,12 +166,12 @@ export default function AboutPage() {
   }, [prefersReducedMotion]);
 
   return (
-    <div ref={pageRef} className="min-h-screen bg-[#F3ECF7] text-[#F5F2F8] overflow-x-clip">
+    <div ref={pageRef} className="min-h-screen bg-[#060409] text-[#F5F2F8] overflow-x-clip">
       <HomeHeader />
 
       {/* SECTION 1: Animated About Hero */}
       <section
-        className="relative bg-[#F3ECF7] text-[#F5F2F8] pt-12 pb-14 md:pt-16 md:pb-20 border-b border-[#AE9ABB]/15"
+        className="relative bg-[#060409] text-[#F5F2F8] pt-12 pb-14 md:pt-16 md:pb-20 border-b border-[#AE9ABB]/15"
         aria-labelledby="about-hero-heading"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto text-center">
@@ -211,7 +211,7 @@ export default function AboutPage() {
 
       {/* SECTION 2: Who We Are */}
       <section
-        className="py-16 md:py-24 bg-[#F3ECF7] text-[#513758]"
+        className="py-16 md:py-24 bg-[#AE9ABB] text-[#060409]"
         aria-labelledby="who-we-are-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
@@ -257,7 +257,7 @@ export default function AboutPage() {
 
       {/* SECTION 3: Our Expertise */}
       <section
-        className="py-16 md:py-24 bg-[#F3ECF7] text-[#F5F2F8]"
+        className="py-16 md:py-24 bg-[#060409] text-[#F5F2F8]"
         aria-labelledby="expertise-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
@@ -282,7 +282,7 @@ export default function AboutPage() {
                 key={id}
                 className="h-full flex flex-col rounded-2xl border border-[#AE9ABB]/25 bg-[#51375B]/20 p-6 shadow-lg transition duration-200 hover:-translate-y-1 hover:border-[#AE9ABB]/50"
               >
-                <div className="w-12 h-12 rounded-xl border border-[#AE9ABB]/25 bg-[#F3ECF7]/60 flex items-center justify-center text-[#AE9ABB] mb-5">
+                <div className="w-12 h-12 rounded-xl border border-[#AE9ABB]/25 bg-[#060409]/60 flex items-center justify-center text-[#AE9ABB] mb-5">
                   {icon}
                 </div>
                 <h3 className="font-serif text-2xl font-semibold text-[#F5F2F8] mb-3">
@@ -299,7 +299,7 @@ export default function AboutPage() {
 
       {/* SECTION 4: Vision & Mission */}
       <section
-        className="py-16 md:py-24 bg-[#F3ECF7] text-[#513758]"
+        className="py-16 md:py-24 bg-[#AE9ABB] text-[#060409]"
         aria-labelledby="vision-mission-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
@@ -337,7 +337,7 @@ export default function AboutPage() {
 
       {/* SECTION 5: Meet Our Co-Founders */}
       <section
-        className="py-16 md:py-24 bg-[#F3ECF7] text-[#F5F2F8]"
+        className="py-16 md:py-24 bg-[#060409] text-[#F5F2F8]"
         aria-labelledby="founders-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
@@ -376,7 +376,7 @@ export default function AboutPage() {
 
       {/* SECTION 6: Future Direction */}
       <section
-        className="py-16 md:py-24 bg-[#F3ECF7] text-[#513758]"
+        className="py-16 md:py-24 bg-[#AE9ABB] text-[#060409]"
         aria-labelledby="future-direction-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">

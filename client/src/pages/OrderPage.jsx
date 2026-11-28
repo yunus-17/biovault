@@ -203,11 +203,11 @@ export default function OrderPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FFFCF8] text-[#513758] overflow-x-clip">
+    <div className="min-h-screen bg-[#060409] text-[#F5F2F8] overflow-x-clip">
       <HomeHeader />
 
       {/* Hero Header */}
-      <section className="relative bg-[#FFFCF8] pt-28 pb-10 sm:pt-32 sm:pb-14 border-b border-[#51375B]/20">
+      <section className="relative bg-[#060409] pt-28 pb-10 sm:pt-32 sm:pb-14 border-b border-[#AE9ABB]/20">
         <div className="w-[min(100%-2rem,960px)] mx-auto">
           <p className="text-xs font-bold uppercase tracking-[0.26em] text-[#AE9ABB] mb-3">
             BIOVAULT / Service Enquiry &amp; Booking
