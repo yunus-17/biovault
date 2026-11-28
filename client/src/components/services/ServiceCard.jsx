@@ -104,6 +104,7 @@ export default function ServiceCard({ service, onReadMore }) {
           </button>
           <FutureRouteLink
             routeKey="order"
+            query={service?.slug ? { service: service.slug } : undefined}
             className="inline-flex items-center justify-center gap-1 rounded-full bg-[#768340] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110"
           >
             <span>Order Now</span>

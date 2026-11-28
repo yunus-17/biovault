@@ -1277,3 +1277,27 @@ button:focus-visible {
     stroke-dashoffset: 0;
   }
 }
+
+@media print {
+  .no-print,
+  .persistent-order-cta,
+  .skip-link {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+
+  .bv-receipt-card {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1px solid #cccccc !important;
+    box-shadow: none !important;
+  }
+
+  .bv-receipt-card * {
+    color: #111111 !important;
+  }
+}

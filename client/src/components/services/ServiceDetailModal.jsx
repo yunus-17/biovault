@@ -153,6 +153,7 @@ export default function ServiceDetailModal({ service, onClose }) {
           </button>
           <FutureRouteLink
             routeKey="order"
+            query={service?.slug ? { service: service.slug } : undefined}
             onClick={onClose}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#768340] px-5 py-2 text-xs font-bold text-white hover:brightness-110 transition no-underline"
           >

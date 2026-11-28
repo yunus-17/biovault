@@ -11,7 +11,22 @@ app.disable('x-powered-by');
 app.use(helmet());
 app.use(
   cors({
-    origin: env.clientOrigin,
+    origin(origin, callback) {
+      // Allow same-origin / non-browser requests (no Origin header)
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      if (env.allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      const corsError = new Error('Origin not allowed by CORS.');
+      corsError.status = 403;
+      callback(corsError);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'x-receipt-token'],
   }),
 );
 app.use(express.json({ limit: '100kb' }));

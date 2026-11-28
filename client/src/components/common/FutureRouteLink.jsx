@@ -3,12 +3,13 @@ import { siteConfig } from '../../siteConfig.js';
 import { useFutureRoute } from './FutureRouteContext.jsx';
 
 /**
- * Reusable link for configurable future routes (/about, /services, /gallery, /order).
+ * Reusable link for configurable routes (/about, /services, /gallery, /order).
  * Renders a real React Router <Link> once `implemented: true` in siteConfig,
  * and shows an accessible coming-soon notice otherwise to avoid 404 errors.
  */
 export default function FutureRouteLink({
   routeKey,
+  query,
   className = '',
   children,
   onClick,
@@ -21,9 +22,17 @@ export default function FutureRouteLink({
     return null;
   }
 
+  const search =
+    query && typeof query === 'object'
+      ? new URLSearchParams(
+          Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+        ).toString()
+      : '';
+  const targetTo = search ? `${route.path}?${search}` : route.path;
+
   if (route.implemented) {
     return (
-      <Link className={className} to={route.path} onClick={onClick} {...rest}>
+      <Link className={className} to={targetTo} onClick={onClick} {...rest}>
         {children}
       </Link>
     );
@@ -32,7 +41,7 @@ export default function FutureRouteLink({
   return (
     <a
       className={className}
-      href={route.path}
+      href={targetTo}
       data-future-route={route.path}
       onClick={(event) => {
         event.preventDefault();

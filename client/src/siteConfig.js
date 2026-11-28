@@ -41,7 +41,7 @@ export const siteConfig = {
     order: {
       path: '/order',
       label: 'Order Now',
-      implemented: false,
+      implemented: true,
       comingSoonTitle: 'Order Page Coming Soon',
       comingSoonMessage:
         'The dedicated Order & Service Booking workflow (/order) is prepared for a later module and is not yet active on this homepage preview.',
