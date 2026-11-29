@@ -33,7 +33,7 @@ export const siteConfig = {
     gallery: {
       path: '/gallery',
       label: 'Laboratory Gallery',
-      implemented: false,
+      implemented: true,
       comingSoonTitle: 'Full Gallery Coming Soon',
       comingSoonMessage:
         'The complete Gallery page (/gallery) will be built in a future module using verified BIOVAULT laboratory photographs.',
@@ -41,20 +41,28 @@ export const siteConfig = {
     order: {
       path: '/order',
       label: 'Order Now',
-      implemented: false,
+      implemented: true,
       comingSoonTitle: 'Order Page Coming Soon',
       comingSoonMessage:
         'The dedicated Order & Service Booking workflow (/order) is prepared for a later module and is not yet active on this homepage preview.',
     },
+    contact: {
+      path: '/contact',
+      label: 'Contact',
+      implemented: true,
+      comingSoonTitle: 'Contact BIOVAULT',
+      comingSoonMessage:
+        'Connect with BIOVAULT for research enquiries, microbial identification, or preservation projects.',
+    },
   },
 
-  // Temporary placeholders — replace with verified BIOVAULT contact information
+  // Verified BIOVAULT business contact details
   contact: {
-    email: 'info@biovault-placeholder.example',
-    phone: '+00 0000 000000 (Placeholder)',
-    address: 'Laboratory address pending verification (Placeholder location)',
-    linkedinUrl: 'https://www.linkedin.com/company/biovault-placeholder/',
-    isPlaceholder: true,
+    email: 'biovault26@gmail.com',
+    phone: '+91 91802 51502',
+    address: '',
+    linkedinUrl: '',
+    isPlaceholder: false,
   },
 
   trust: {

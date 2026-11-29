@@ -75,9 +75,9 @@ export default function HomeHeader() {
                 Gallery
               </FutureRouteLink>
             )}
-            <a href="#contact" onClick={closeMenu}>
+            <FutureRouteLink routeKey="contact" onClick={closeMenu}>
               Contact
-            </a>
+            </FutureRouteLink>
             <FutureRouteLink
               routeKey="order"
               className="home-header__cta"
@@ -86,11 +86,22 @@ export default function HomeHeader() {
               Order Now <span aria-hidden="true">↗</span>
             </FutureRouteLink>
             <div className="home-header__drawer-contact">
-              <a href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer" onClick={closeMenu}>
-                LinkedIn
+              <a
+                href="https://wa.me/919180251502"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={closeMenu}
+              >
+                WhatsApp: +91 91802 51502
               </a>
-              <a href={`mailto:${EMAIL}`} onClick={closeMenu}>
-                {EMAIL}
+              <a
+                href={`mailto:${EMAIL || 'biovault26@gmail.com'}`}
+                onClick={() => {
+                  closeMenu();
+                  window.location.href = `mailto:${EMAIL || 'biovault26@gmail.com'}`;
+                }}
+              >
+                {EMAIL || 'biovault26@gmail.com'}
               </a>
             </div>
           </nav>

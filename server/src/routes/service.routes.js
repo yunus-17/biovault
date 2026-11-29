@@ -9,6 +9,7 @@ import {
   updateService,
   updateServiceStatus,
 } from '../controllers/service.controller.js';
+import { csrfProtection } from '../middleware/csrfProtection.js';
 import { requireAdminAuth } from '../middleware/requireAdminAuth.js';
 
 const serviceRouter = Router();
@@ -19,10 +20,10 @@ serviceRouter.get('/category/:category', getServicesByCategory);
 serviceRouter.get('/id/:id', getPublicServiceById);
 serviceRouter.get('/:slug', getPublicServiceBySlug);
 
-// Admin-only write endpoints (protected by authorization middleware)
-serviceRouter.post('/', requireAdminAuth, createService);
-serviceRouter.put('/:id', requireAdminAuth, updateService);
-serviceRouter.patch('/:id/status', requireAdminAuth, updateServiceStatus);
-serviceRouter.delete('/:id', requireAdminAuth, deleteService);
+// Admin-only write endpoints (protected by session authorization and CSRF validation)
+serviceRouter.post('/', requireAdminAuth, csrfProtection, createService);
+serviceRouter.put('/:id', requireAdminAuth, csrfProtection, updateService);
+serviceRouter.patch('/:id/status', requireAdminAuth, csrfProtection, updateServiceStatus);
+serviceRouter.delete('/:id', requireAdminAuth, csrfProtection, deleteService);
 
 export default serviceRouter;

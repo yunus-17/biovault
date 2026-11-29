@@ -1,0 +1,452 @@
+import { useEffect, useState } from 'react';
+import EnquiryDetailModal from '../../components/admin/EnquiryDetailModal';
+import { fetchAdminEnquiries, fetchAdminEnquiryById } from '../../services/adminEnquiriesApi';
+
+const STATUS_PILLS = [
+  { key: 'all', label: 'All Enquiries' },
+  { key: 'new', label: 'New' },
+  { key: 'read', label: 'Read' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'resolved', label: 'Resolved' },
+];
+
+const STATUS_CLASSES = {
+  new: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+  read: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+  in_progress: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  resolved: 'bg-[#768340]/20 text-[#9bb056] border-[#768340]/40',
+};
+
+export default function AdminEnquiriesPage() {
+  const [enquiries, setEnquiries] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
+  const [counts, setCounts] = useState({ all: 0, new: 0, read: 0, in_progress: 0, resolved: 0 });
+  const [activeStatus, setActiveStatus] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  // Selected enquiry for detail modal inspection
+  const [selectedEnquiry, setSelectedEnquiry] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+
+  const loadEnquiries = async (pageToLoad = 1) => {
+    setLoading(true);
+    setErrorMessage('');
+    try {
+      const data = await fetchAdminEnquiries({
+        page: pageToLoad,
+        limit: 10,
+        search: searchTerm,
+        status: activeStatus,
+        dateFrom,
+        dateTo,
+      });
+
+      setEnquiries(data.enquiries || []);
+      setPagination(data.pagination || { page: 1, limit: 10, total: 0, totalPages: 1 });
+      if (data.counts) {
+        setCounts(data.counts);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err?.response?.data?.error?.message || 'Failed to load enquiries from database.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadEnquiries(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStatus]);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    loadEnquiries(1);
+  };
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setDateFrom('');
+    setDateTo('');
+    setActiveStatus('all');
+  };
+
+  const handleOpenDetail = async (enquiry) => {
+    setSelectedEnquiry(enquiry);
+    setModalOpen(true);
+
+    try {
+      const data = await fetchAdminEnquiryById(enquiry.enquiryReference || enquiry._id);
+      if (data?.enquiry) {
+        setSelectedEnquiry(data.enquiry);
+        // If status changed upon opening (e.g. from 'new' to 'read'), reflect in list & counters
+        setEnquiries((prev) =>
+          prev.map((e) =>
+            e.enquiryReference === data.enquiry.enquiryReference ? data.enquiry : e,
+          ),
+        );
+        fetchAdminEnquiries({
+          page: pagination.page,
+          limit: pagination.limit,
+          status: activeStatus,
+          search: searchTerm,
+          dateFrom,
+          dateTo,
+        })
+          .then((d) => {
+            if (d?.counts) setCounts(d.counts);
+          })
+          .catch(() => {});
+      }
+    } catch (err) {
+      console.error('Error fetching complete enquiry details:', err);
+    }
+  };
+
+  const handleEnquiryUpdated = (updatedEnquiry) => {
+    setSelectedEnquiry(updatedEnquiry);
+    setEnquiries((prev) =>
+      prev.map((e) =>
+        e.enquiryReference === updatedEnquiry.enquiryReference ? updatedEnquiry : e,
+      ),
+    );
+    fetchAdminEnquiries({
+      page: pagination.page,
+      limit: pagination.limit,
+      status: activeStatus,
+      search: searchTerm,
+      dateFrom,
+      dateTo,
+    })
+      .then((d) => {
+        if (d?.counts) setCounts(d.counts);
+      })
+      .catch(() => {});
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return '—';
+    try {
+      return new Date(dateString).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return String(dateString);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-[#352440] pb-6">
+        <div>
+          <h1 className="font-serif text-3xl sm:text-4xl text-[#F5F2F8] tracking-wide">
+            Enquiry Management
+          </h1>
+          <p className="text-sm text-[#AE9ABB] mt-1">
+            Track incoming research enquiries, communicate with institutions, and manage resolution states.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => loadEnquiries(pagination.page)}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#352440] bg-[#120B18] hover:bg-[#1f132b] text-xs font-semibold text-[#F5F2F8] transition-colors self-start sm:self-auto"
+        >
+          <svg
+            className={`w-4 h-4 text-[#AE9ABB] ${loading ? 'animate-spin' : ''}`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      {/* Status Filter Tabs */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+        {STATUS_PILLS.map((pill) => {
+          const isActive = activeStatus === pill.key;
+          const count = counts[pill.key] ?? 0;
+          return (
+            <button
+              key={pill.key}
+              type="button"
+              onClick={() => setActiveStatus(pill.key)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all flex items-center gap-2 border ${
+                isActive
+                  ? 'bg-[#51375b] text-[#F5F2F8] border-[#AE9ABB]/40 font-semibold shadow-md'
+                  : 'bg-[#120B18] text-[#AE9ABB] border-[#352440]/80 hover:text-[#F5F2F8] hover:border-[#5A3798]/60'
+              }`}
+            >
+              <span>{pill.label}</span>
+              <span
+                className={`text-[10px] px-2 py-0.5 rounded-full ${
+                  isActive ? 'bg-[#120B18]/70 text-[#F5F2F8]' : 'bg-[#1e1329] text-[#AE9ABB]'
+                }`}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <div className="p-4 rounded-xl bg-[#120B18] border border-[#352440] space-y-4">
+        <form onSubmit={handleSearchSubmit} className="flex flex-col md:flex-row gap-3">
+          <div className="flex-1 relative">
+            <svg
+              className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#AE9ABB]/60"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search reference, customer name, email, phone, institution, or subject..."
+              className="w-full pl-10 pr-4 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] placeholder-[#AE9ABB]/40 focus:outline-none focus:border-[#5A3798] transition-colors"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              title="Date from"
+              className="px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
+            />
+            <span className="text-xs text-[#AE9ABB]">to</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              title="Date to"
+              className="px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-lg bg-[#51375b] hover:bg-[#5A3798] text-[#F5F2F8] text-xs font-semibold transition-colors"
+            >
+              Apply Filter
+            </button>
+            {(searchTerm || dateFrom || dateTo || activeStatus !== 'all') && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-3 py-2 rounded-lg border border-[#352440] hover:bg-[#1a0f26] text-xs text-[#AE9ABB] hover:text-[#F5F2F8] transition-colors"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      {/* Error state */}
+      {errorMessage && (
+        <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-200 text-xs flex items-center justify-between">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => loadEnquiries(pagination.page)}
+            className="underline font-semibold hover:text-white"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* Enquiries Table View */}
+      <div className="rounded-xl border border-[#352440] bg-[#120B18] overflow-hidden shadow-xl">
+        {loading ? (
+          <div className="py-20 flex flex-col items-center justify-center space-y-3">
+            <div className="w-8 h-8 border-2 border-[#5A3798] border-t-transparent rounded-full animate-spin" />
+            <p className="text-xs text-[#AE9ABB] uppercase tracking-widest font-mono">
+              Loading enquiries...
+            </p>
+          </div>
+        ) : enquiries.length === 0 ? (
+          <div className="py-20 text-center space-y-3 px-4">
+            <svg
+              className="w-12 h-12 mx-auto text-[#AE9ABB]/30"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+            </svg>
+            <p className="text-sm font-semibold text-[#F5F2F8]">No enquiries found</p>
+            <p className="text-xs text-[#AE9ABB] max-w-sm mx-auto">
+              {searchTerm || dateFrom || dateTo || activeStatus !== 'all'
+                ? 'Try adjusting your search criteria or resetting filters.'
+                : 'No contact enquiries have been submitted yet.'}
+            </p>
+            {(searchTerm || dateFrom || dateTo || activeStatus !== 'all') && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-2 text-xs font-semibold text-[#9bb056] hover:underline"
+              >
+                Clear all filters
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-[#352440] bg-[#160d20] text-[#AE9ABB] font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-4">Reference</th>
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Contact</th>
+                  <th className="py-3 px-4">Institution</th>
+                  <th className="py-3 px-4">Subject</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#352440]/50">
+                {enquiries.map((enquiry) => (
+                  <tr
+                    key={enquiry.enquiryReference || enquiry._id}
+                    onClick={() => handleOpenDetail(enquiry)}
+                    className="hover:bg-[#1c1126]/60 transition-colors cursor-pointer group"
+                  >
+                    {/* Reference */}
+                    <td className="py-3 px-4 font-mono font-bold text-[#F5F2F8] group-hover:text-[#AE9ABB] transition-colors whitespace-nowrap">
+                      {enquiry.enquiryReference}
+                    </td>
+
+                    {/* Date */}
+                    <td className="py-3 px-4 text-[#AE9ABB] whitespace-nowrap">
+                      {formatDate(enquiry.createdAt)}
+                    </td>
+
+                    {/* Contact Person */}
+                    <td className="py-3 px-4 space-y-0.5">
+                      <span className="font-semibold text-[#F5F2F8] block">
+                        {enquiry.fullName}
+                      </span>
+                      <span className="text-[11px] text-[#AE9ABB] block truncate max-w-[180px]">
+                        {enquiry.email}
+                      </span>
+                    </td>
+
+                    {/* Institution */}
+                    <td className="py-3 px-4 text-[#F5F2F8] max-w-[160px] truncate">
+                      {enquiry.institution || '—'}
+                    </td>
+
+                    {/* Subject line */}
+                    <td className="py-3 px-4 text-[#F5F2F8] font-medium max-w-[220px] truncate">
+                      {enquiry.subject}
+                    </td>
+
+                    {/* Status badge */}
+                    <td className="py-3 px-4 text-center whitespace-nowrap">
+                      {(() => {
+                        const statusKey = enquiry.status || 'new';
+                        const badgeClass =
+                          STATUS_CLASSES[statusKey] || 'bg-gray-800 text-gray-300';
+                        const label =
+                          STATUS_PILLS.find((p) => p.key === statusKey)?.label || statusKey;
+                        return (
+                          <span
+                            className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-medium border capitalize ${badgeClass}`}
+                          >
+                            {label}
+                          </span>
+                        );
+                      })()}
+                    </td>
+
+                    {/* Action */}
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenDetail(enquiry);
+                        }}
+                        className="px-3 py-1.5 rounded-lg border border-[#5A3798]/50 bg-[#5A3798]/15 hover:bg-[#5A3798]/30 text-[#F5F2F8] text-xs font-medium transition-colors"
+                      >
+                        View
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* Pagination Toolbar */}
+        {!loading && enquiries.length > 0 && (
+          <div className="px-4 py-3 border-t border-[#352440] bg-[#160d20] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#AE9ABB]">
+            <div>
+              Showing{' '}
+              <strong className="text-[#F5F2F8]">
+                {(pagination.page - 1) * pagination.limit + 1}
+              </strong>{' '}
+              to{' '}
+              <strong className="text-[#F5F2F8]">
+                {Math.min(pagination.page * pagination.limit, pagination.total)}
+              </strong>{' '}
+              of <strong className="text-[#F5F2F8]">{pagination.total}</strong> enquiries
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => loadEnquiries(pagination.page - 1)}
+                disabled={!pagination.hasPrev}
+                className="px-3 py-1.5 rounded-lg border border-[#352440] hover:bg-[#1a0f26] text-[#F5F2F8] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                Previous
+              </button>
+
+              <span className="px-3 py-1.5 text-[#F5F2F8] font-mono">
+                Page {pagination.page} of {pagination.totalPages}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => loadEnquiries(pagination.page + 1)}
+                disabled={!pagination.hasNext}
+                className="px-3 py-1.5 rounded-lg border border-[#352440] hover:bg-[#1a0f26] text-[#F5F2F8] disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Enquiry Detail Modal */}
+      <EnquiryDetailModal
+        enquiry={selectedEnquiry}
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onEnquiryUpdated={handleEnquiryUpdated}
+      />
+    </div>
+  );
+}
