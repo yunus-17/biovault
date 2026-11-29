@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { LINKEDIN_URL, EMAIL, PHONE, ADDRESS, siteConfig } from '../../siteConfig.js';
+import { EMAIL, PHONE, siteConfig } from '../../siteConfig.js';
 import FutureRouteLink from '../common/FutureRouteLink.jsx';
 
 export default function Footer() {
@@ -37,7 +37,7 @@ export default function Footer() {
             <li><FutureRouteLink routeKey="about" className="hover:underline">About</FutureRouteLink></li>
             <li><FutureRouteLink routeKey="services" className="hover:underline">Services</FutureRouteLink></li>
             <li><FutureRouteLink routeKey="gallery" className="hover:underline">Gallery</FutureRouteLink></li>
-            <li><a href="#contact" className="hover:underline">Contact</a></li>
+            <li><FutureRouteLink routeKey="contact" className="hover:underline">Contact</FutureRouteLink></li>
           </ul>
         </div>
 
@@ -47,12 +47,21 @@ export default function Footer() {
           <div className="space-y-2 text-sm text-[#F5F2F8]/90">
             <p>
               Email:{' '}
-              <a href={`mailto:${EMAIL}`} className="underline break-all">
-                {EMAIL}
+              <a href={`mailto:${EMAIL || 'biovault26@gmail.com'}`} className="underline break-all">
+                {EMAIL || 'biovault26@gmail.com'}
               </a>
             </p>
-            <p>Phone: {PHONE}</p>
-            <p>Address: {ADDRESS}</p>
+            <p>
+              WhatsApp:{' '}
+              <a
+                href="https://wa.me/919180251502"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                {PHONE || '+91 91802 51502'}
+              </a>
+            </p>
           </div>
         </div>
 
@@ -62,17 +71,23 @@ export default function Footer() {
           <div className="space-y-2 text-sm mb-5">
             <p>
               <a
-                href={LINKEDIN_URL}
+                href="https://wa.me/919180251502"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline"
               >
-                LinkedIn (Placeholder)
+                Chat on WhatsApp
               </a>
             </p>
             <p>
-              <a href={`mailto:${EMAIL}`} className="underline">
-                Email BIOVAULT
+              <a
+                href={`mailto:${EMAIL || 'biovault26@gmail.com'}`}
+                className="underline"
+                onClick={() => {
+                  window.location.href = `mailto:${EMAIL || 'biovault26@gmail.com'}`;
+                }}
+              >
+                Connect via Email
               </a>
             </p>
           </div>

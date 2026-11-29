@@ -442,12 +442,12 @@ export default function AboutPage() {
               <span>Explore Services</span>
               <span aria-hidden="true">↗</span>
             </FutureRouteLink>
-            <a
-              href="#contact"
+            <FutureRouteLink
+              routeKey="contact"
               className="inline-flex items-center justify-center rounded-full border border-[#AE9ABB]/50 px-6 py-3 text-sm font-semibold text-[#F5F2F8] transition hover:bg-[#F5F2F8]/10"
             >
               Contact BIOVAULT
-            </a>
+            </FutureRouteLink>
           </div>
         </div>
       </section>
