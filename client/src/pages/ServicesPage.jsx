@@ -6,6 +6,7 @@ import StrokeText from '../components/animations/StrokeText.jsx';
 import TextLoop from '../components/animations/TextLoop.jsx';
 import ServiceCard from '../components/services/ServiceCard.jsx';
 import ServiceDetailModal from '../components/services/ServiceDetailModal.jsx';
+import GlareHover from '../components/common/GlareHover.jsx';
 import { fetchServices } from '../services/servicesApi.js';
 
 const SERVICE_CATEGORIES = [
@@ -325,11 +326,16 @@ export default function ServicesPage() {
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
             >
               {filteredServices.map((service) => (
-                <ServiceCard
+                <GlareHover
                   key={service._id || service.slug}
-                  service={service}
-                  onReadMore={setSelectedService}
-                />
+                  duration={600}
+                  className="h-full rounded-2xl transition-transform duration-300 hover:-translate-y-1"
+                >
+                  <ServiceCard
+                    service={service}
+                    onReadMore={setSelectedService}
+                  />
+                </GlareHover>
               ))}
             </div>
           )}

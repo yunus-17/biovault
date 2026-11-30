@@ -12,7 +12,7 @@ export default function ContactCard({ type, label, value, href, description, act
   };
 
   return (
-    <div className="group relative flex flex-col justify-between p-6 sm:p-8 rounded-2xl border border-[#AE9ABB]/25 bg-[#51375B]/20 hover:bg-[#51375B]/30 hover:border-[#AE9ABB]/50 transition-all duration-300 shadow-lg text-[#F5F2F8]">
+    <div className="group relative flex flex-col justify-between p-6 sm:p-8 rounded-2xl border border-[#513758]/35 bg-[#2A1B36] hover:bg-[#332042] hover:border-[#5A3798] transition-all duration-300 shadow-xl text-[#F5F2F8]">
       <div>
         <div className="flex items-center justify-between mb-5">
           <div className="w-12 h-12 rounded-xl border border-[#AE9ABB]/25 bg-[#060409]/60 flex items-center justify-center text-[#768340] group-hover:scale-105 transition-transform duration-200">
