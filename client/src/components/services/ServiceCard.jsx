@@ -25,7 +25,7 @@ export default function ServiceCard({ service, onReadMore }) {
   return (
     <article
       data-service-card
-      className="group h-full flex flex-col rounded-2xl border border-[#F5F2F8]/18 bg-[#5A3798] text-[#F5F2F8] shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:border-[#AE9ABB]/60 overflow-hidden"
+      className="group h-full flex flex-col rounded-2xl border border-[#F5F2F8]/18 bg-[#5A3798] text-[#F5F2F8] shadow-md transition-all duration-300 hover:shadow-xl hover:border-[#AE9ABB]/60 overflow-hidden"
     >
       {/* Service Image */}
       <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#513758] border-b border-[#F5F2F8]/12">

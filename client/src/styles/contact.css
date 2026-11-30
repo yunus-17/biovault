@@ -1,7 +1,7 @@
 /* contact.css - BIOVAULT Contact page custom enhancements */
 
 .contact-hero-gradient {
-  background: radial-gradient(circle at 50% 0%, rgba(81, 55, 91, 0.4) 0%, rgba(6, 4, 9, 1) 75%);
+  background: radial-gradient(circle at 50% 0%, rgba(81, 55, 88, 0.16) 0%, rgba(179, 157, 187, 1) 72%);
 }
 
 .contact-card-glow:hover {

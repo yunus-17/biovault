@@ -9,7 +9,7 @@ export function GlareHover({
       style={{ '--bv-glare-duration': `${duration}ms` }}
     >
       <div className="bv-glare-hover__beam" aria-hidden="true" />
-      <div className="relative z-10">{children}</div>
+      <div className="relative z-10 h-full">{children}</div>
     </div>
   );
 }

@@ -132,7 +132,7 @@ export default function ContactForm() {
   if (successInfo) {
     return (
       <div
-        className="rounded-2xl border border-[#768340]/50 bg-[#768340]/10 p-8 sm:p-10 text-[#F5F2F8] shadow-xl text-center max-w-2xl mx-auto"
+        className="rounded-2xl border border-[#768340]/60 bg-[#2A1B36] p-8 sm:p-10 text-[#F5F2F8] shadow-xl text-center max-w-2xl mx-auto"
         role="status"
         aria-live="polite"
       >
@@ -185,7 +185,7 @@ export default function ContactForm() {
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="rounded-2xl border border-[#AE9ABB]/25 bg-[#51375B]/20 p-6 sm:p-10 shadow-xl text-[#F5F2F8] max-w-2xl mx-auto backdrop-blur-sm"
+      className="rounded-2xl border border-[#513758]/35 bg-[#2A1B36] p-6 sm:p-10 shadow-xl text-[#F5F2F8] max-w-2xl mx-auto"
       aria-label="BIOVAULT Contact Enquiry Form"
     >
       {/* Server Error Alert */}
