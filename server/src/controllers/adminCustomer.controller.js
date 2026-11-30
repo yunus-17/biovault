@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import Booking from '../models/Booking.js';
 import Enquiry from '../models/Enquiry.js';
+import { recordAuditEvent } from '../services/audit/auditLogger.js';
+import {
+  deliverExport,
+  formatIstDateTime,
+  MAX_EXPORT_ROWS,
+  parseExportFormat,
+} from '../utils/exportGenerator.js';
 
 /**
  * Compute opaque, deterministic SHA-256 customer identifier from normalized email.
@@ -311,6 +318,88 @@ export async function getAdminCustomers(req, res) {
     return res.status(500).json({
       success: false,
       message: 'Failed to retrieve customer records.',
+    });
+  }
+}
+
+const CUSTOMER_EXPORT_COLUMNS = [
+  { header: 'Customer Name', key: 'name', minWidth: 22 },
+  { header: 'Email', key: 'email', minWidth: 28 },
+  { header: 'Phone', key: 'phone', minWidth: 16 },
+  { header: 'Institution', key: 'institution', minWidth: 24 },
+  { header: 'Total Bookings', key: 'totalBookings', minWidth: 16, isNumber: true, numFmt: '#,##0' },
+  { header: 'Total Enquiries', key: 'totalEnquiries', minWidth: 16, isNumber: true, numFmt: '#,##0' },
+  { header: 'Total Interactions', key: 'totalInteractions', minWidth: 18, isNumber: true, numFmt: '#,##0' },
+  { header: 'First Activity (IST)', key: 'firstActivity', minWidth: 24 },
+  { header: 'Latest Activity (IST)', key: 'latestActivity', minWidth: 24 },
+];
+
+/**
+ * GET /api/admin/customers/export
+ * Export all matching dynamically aggregated customers (up to 10,000 rows) as CSV or XLSX.
+ */
+export async function exportAdminCustomers(req, res) {
+  try {
+    const format = parseExportFormat(req.query.format);
+    if (!format) {
+      return res.status(400).json({
+        error: {
+          message: 'Invalid export format. Supported formats are csv and xlsx.',
+          code: 'INVALID_EXPORT_FORMAT',
+        },
+      });
+    }
+
+    const search = req.query.search || '';
+    const type = req.query.type || 'all';
+    const sortBy = req.query.sortBy || 'latestActivity';
+    const sortOrder = req.query.sortOrder || 'desc';
+
+    const pipeline = buildCustomerAggregationPipeline({ search, type, sortBy, sortOrder });
+    pipeline.push({ $limit: MAX_EXPORT_ROWS + 1 });
+
+    const rawCustomers = await Booking.aggregate(pipeline);
+
+    if (rawCustomers.length > MAX_EXPORT_ROWS) {
+      return res.status(400).json({
+        error: {
+          message: `Export limit exceeded (more than ${MAX_EXPORT_ROWS.toLocaleString()} matching records). Maximum ${MAX_EXPORT_ROWS.toLocaleString()} records per export. Please narrow your filters.`,
+          code: 'EXPORT_LIMIT_EXCEEDED',
+        },
+      });
+    }
+
+    const rows = rawCustomers.map((c) => ({
+      name: c.name || 'Anonymous Customer',
+      email: c.email || '',
+      phone: c.phone && c.phone !== '—' ? c.phone : '',
+      institution: c.institution && c.institution !== '—' ? c.institution : '',
+      totalBookings: Number(c.totalBookings) || 0,
+      totalEnquiries: Number(c.totalEnquiries) || 0,
+      totalInteractions: Number(c.totalInteractions) || 0,
+      firstActivity: formatIstDateTime(c.firstActivity),
+      latestActivity: formatIstDateTime(c.latestActivity),
+    }));
+
+    return await deliverExport({
+      request: req,
+      response: res,
+      format,
+      filenamePrefix: 'biovault-customers',
+      sheetName: 'Customers',
+      columns: CUSTOMER_EXPORT_COLUMNS,
+      rows,
+      auditAction: 'CUSTOMER_EXPORTED',
+      auditResourceType: 'customer',
+      recordAuditEvent,
+    });
+  } catch (error) {
+    console.error('Error exporting admin customers:', error);
+    return res.status(500).json({
+      error: {
+        message: 'Failed to export customer records.',
+        code: 'EXPORT_FAILED',
+      },
     });
   }
 }

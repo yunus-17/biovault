@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { downloadAdminExport } from '../utils/adminExportDownload';
 
 /**
  * Fetch paginated bookings with search and filters.
@@ -47,4 +48,28 @@ export async function updateAdminBookingNotes(id, adminNotes) {
     adminNotes,
   });
   return response.data;
+}
+
+/**
+ * Export all matching bookings as CSV or XLSX.
+ */
+export async function exportAdminBookings({
+  format = 'csv',
+  search = '',
+  status = 'all',
+  dateFrom = '',
+  dateTo = '',
+} = {}) {
+  const params = {};
+  if (search.trim()) params.search = search.trim();
+  if (status && status !== 'all') params.status = status;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+
+  return downloadAdminExport({
+    endpoint: '/admin/bookings/export',
+    params,
+    format,
+    fallbackFilenamePrefix: 'biovault-bookings',
+  });
 }

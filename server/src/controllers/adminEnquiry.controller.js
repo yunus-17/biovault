@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 import Enquiry, { ENQUIRY_STATUSES } from '../models/Enquiry.js';
 import { recordAuditEvent } from '../services/audit/auditLogger.js';
 import { sanitizeString } from '../utils/sanitize.js';
+import {
+  deliverExport,
+  formatIstDateTime,
+  MAX_EXPORT_ROWS,
+  parseExportFormat,
+} from '../utils/exportGenerator.js';
 
 /**
  * Helper to build an ID query matching either MongoDB _id or human-readable enquiryReference.
@@ -33,6 +39,86 @@ export function normalizeEnquiry(doc) {
 }
 
 /**
+ * Build MongoDB filter query for enquiries list and export.
+ */
+function buildEnquiryFilter(query = {}) {
+  const andConditions = [];
+
+  // Filter by status (with backward-compatible support for legacy unmigrated records under 'new')
+  const statusParam = query.status?.trim()?.toLowerCase();
+  if (statusParam && statusParam !== 'all' && ENQUIRY_STATUSES.includes(statusParam)) {
+    if (statusParam === 'new') {
+      andConditions.push({
+        $or: [
+          { status: 'new' },
+          { status: { $exists: false } },
+          { status: null },
+          { status: '' },
+        ],
+      });
+    } else {
+      andConditions.push({ status: statusParam });
+    }
+  }
+
+  // Search by reference, full name, email, phone, institution, or subject
+  const rawSearch = query.search;
+  if (rawSearch && typeof rawSearch === 'string' && rawSearch.trim()) {
+    const sanitized = rawSearch.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(sanitized, 'i');
+    andConditions.push({
+      $or: [
+        { enquiryReference: searchRegex },
+        { fullName: searchRegex },
+        { email: searchRegex },
+        { phone: searchRegex },
+        { institution: searchRegex },
+        { subject: searchRegex },
+      ],
+    });
+  }
+
+  // Filter by date range
+  const { dateFrom, dateTo } = query;
+  if (dateFrom || dateTo) {
+    const dateCondition = {};
+    if (dateFrom) {
+      const parsedFrom = new Date(dateFrom);
+      if (!isNaN(parsedFrom.getTime())) {
+        dateCondition.$gte = parsedFrom;
+      }
+    }
+    if (dateTo) {
+      const parsedTo = new Date(dateTo);
+      if (!isNaN(parsedTo.getTime())) {
+        parsedTo.setHours(23, 59, 59, 999);
+        dateCondition.$lte = parsedTo;
+      }
+    }
+    if (Object.keys(dateCondition).length > 0) {
+      andConditions.push({ createdAt: dateCondition });
+    }
+  }
+
+  return andConditions.length > 0 ? { $and: andConditions } : {};
+}
+
+const ENQUIRY_EXPORT_COLUMNS = [
+  { header: 'Enquiry Reference', key: 'enquiryReference', minWidth: 18 },
+  { header: 'Full Name', key: 'fullName', minWidth: 20 },
+  { header: 'Email', key: 'email', minWidth: 26 },
+  { header: 'Phone', key: 'phone', minWidth: 16 },
+  { header: 'Institution', key: 'institution', minWidth: 22 },
+  { header: 'Subject', key: 'subject', minWidth: 26, wrapText: true },
+  { header: 'Message', key: 'message', minWidth: 34, maxWidth: 55, wrapText: true },
+  { header: 'Status', key: 'status', minWidth: 14 },
+  { header: 'Notification Status', key: 'notificationStatus', minWidth: 18 },
+  { header: 'Read At (IST)', key: 'readAt', minWidth: 24 },
+  { header: 'Resolved At (IST)', key: 'resolvedAt', minWidth: 24 },
+  { header: 'Created Date (IST)', key: 'createdAt', minWidth: 24 },
+];
+
+/**
  * List all enquiries with pagination, search, status filtering, and date filtering.
  */
 export async function listEnquiries(request, response, next) {
@@ -41,65 +127,7 @@ export async function listEnquiries(request, response, next) {
     const limit = Math.min(50, Math.max(1, parseInt(request.query.limit, 10) || 10));
     const skip = (page - 1) * limit;
 
-    const andConditions = [];
-
-    // Filter by status (with backward-compatible support for legacy unmigrated records under 'new')
-    const statusParam = request.query.status?.trim()?.toLowerCase();
-    if (statusParam && statusParam !== 'all' && ENQUIRY_STATUSES.includes(statusParam)) {
-      if (statusParam === 'new') {
-        andConditions.push({
-          $or: [
-            { status: 'new' },
-            { status: { $exists: false } },
-            { status: null },
-            { status: '' },
-          ],
-        });
-      } else {
-        andConditions.push({ status: statusParam });
-      }
-    }
-
-    // Search by reference, full name, email, phone, institution, or subject
-    const rawSearch = request.query.search;
-    if (rawSearch && typeof rawSearch === 'string' && rawSearch.trim()) {
-      const sanitized = rawSearch.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const searchRegex = new RegExp(sanitized, 'i');
-      andConditions.push({
-        $or: [
-          { enquiryReference: searchRegex },
-          { fullName: searchRegex },
-          { email: searchRegex },
-          { phone: searchRegex },
-          { institution: searchRegex },
-          { subject: searchRegex },
-        ],
-      });
-    }
-
-    // Filter by date range
-    const { dateFrom, dateTo } = request.query;
-    if (dateFrom || dateTo) {
-      const dateCondition = {};
-      if (dateFrom) {
-        const parsedFrom = new Date(dateFrom);
-        if (!isNaN(parsedFrom.getTime())) {
-          dateCondition.$gte = parsedFrom;
-        }
-      }
-      if (dateTo) {
-        const parsedTo = new Date(dateTo);
-        if (!isNaN(parsedTo.getTime())) {
-          parsedTo.setHours(23, 59, 59, 999);
-          dateCondition.$lte = parsedTo;
-        }
-      }
-      if (Object.keys(dateCondition).length > 0) {
-        andConditions.push({ createdAt: dateCondition });
-      }
-    }
-
-    const filter = andConditions.length > 0 ? { $and: andConditions } : {};
+    const filter = buildEnquiryFilter(request.query);
 
     // Fetch enquiries and status counts in parallel (with legacy-friendly count for 'new')
     const [rawEnquiries, total, newCount, readCount, inProgressCount, resolvedCount, allCount] =
@@ -314,6 +342,76 @@ export async function updateEnquiryNotes(request, response, next) {
     return response.status(200).json({
       message: 'Admin notes saved successfully.',
       enquiry: normalizeEnquiry(enquiry),
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Export all matching enquiries (across pagination, up to 10,000 rows) as CSV or XLSX.
+ * Strictly excludes internal admin notes and error codes.
+ */
+export async function exportEnquiries(request, response, next) {
+  try {
+    const format = parseExportFormat(request.query.format);
+    if (!format) {
+      return response.status(400).json({
+        error: {
+          message: 'Invalid export format. Supported formats are csv and xlsx.',
+          code: 'INVALID_EXPORT_FORMAT',
+        },
+      });
+    }
+
+    const filter = buildEnquiryFilter(request.query);
+    const total = await Enquiry.countDocuments(filter);
+
+    if (total > MAX_EXPORT_ROWS) {
+      return response.status(400).json({
+        error: {
+          message: `Export limit exceeded (${total.toLocaleString()} matching records). Maximum ${MAX_EXPORT_ROWS.toLocaleString()} records per export. Please narrow your filters.`,
+          code: 'EXPORT_LIMIT_EXCEEDED',
+        },
+      });
+    }
+
+    const rawEnquiries = await Enquiry.find(filter)
+      .select(
+        'enquiryReference fullName email phone institution subject message status notificationStatus readAt resolvedAt createdAt',
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const rows = rawEnquiries.map((raw) => {
+      const e = normalizeEnquiry(raw);
+      return {
+        enquiryReference: e.enquiryReference || '',
+        fullName: e.fullName || '',
+        email: e.email || '',
+        phone: e.phone || '',
+        institution: e.institution || '',
+        subject: e.subject || '',
+        message: e.message || '',
+        status: e.status || 'new',
+        notificationStatus: e.notificationStatus || 'not_configured',
+        readAt: formatIstDateTime(e.readAt),
+        resolvedAt: formatIstDateTime(e.resolvedAt),
+        createdAt: formatIstDateTime(e.createdAt),
+      };
+    });
+
+    return await deliverExport({
+      request,
+      response,
+      format,
+      filenamePrefix: 'biovault-enquiries',
+      sheetName: 'Enquiries',
+      columns: ENQUIRY_EXPORT_COLUMNS,
+      rows,
+      auditAction: 'ENQUIRY_EXPORTED',
+      auditResourceType: 'enquiry',
+      recordAuditEvent,
     });
   } catch (error) {
     next(error);

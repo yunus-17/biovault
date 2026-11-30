@@ -18,6 +18,8 @@ export const ALLOWED_AUDIT_METADATA_KEYS = new Set([
   'revokedSessionCount',
   'reason',
   'slug',
+  'format',
+  'rowCount',
 ]);
 
 /**
