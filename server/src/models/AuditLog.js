@@ -21,12 +21,16 @@ export const AUDIT_ACTIONS = [
   'GALLERY_REORDERED',
   'SETTINGS_PASSWORD_CHANGED',
   'SETTINGS_SESSIONS_REVOKED',
+  'BOOKING_EXPORTED',
+  'ENQUIRY_EXPORTED',
+  'CUSTOMER_EXPORTED',
 ];
 
 export const AUDIT_RESOURCE_TYPES = [
   'auth',
   'booking',
   'enquiry',
+  'customer',
   'service',
   'gallery',
   'settings',

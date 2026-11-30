@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import AdminExportButtons from '../../components/admin/AdminExportButtons';
 import BookingDetailModal from '../../components/admin/BookingDetailModal';
-import { fetchAdminBookings } from '../../services/adminBookingsApi';
+import { exportAdminBookings, fetchAdminBookings } from '../../services/adminBookingsApi';
 
 const STATUS_PILLS = [
   { key: 'all', label: 'All Bookings' },
@@ -26,6 +27,7 @@ export default function AdminBookingsPage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [loading, setLoading] = useState(true);
+  const [exportingFormat, setExportingFormat] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
   // Selected booking for modal detail inspection
@@ -130,21 +132,44 @@ export default function AdminBookingsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => loadBookings(pagination.page)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#352440] bg-[#120B18] hover:bg-[#1f132b] text-xs font-semibold text-[#F5F2F8] transition-colors self-start sm:self-auto"
-        >
-          <svg
-            className={`w-4 h-4 text-[#AE9ABB] ${loading ? 'animate-spin' : ''}`}
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <AdminExportButtons
+            exportingFormat={exportingFormat}
+            onExport={async (format) => {
+              setExportingFormat(format);
+              setErrorMessage('');
+              try {
+                await exportAdminBookings({
+                  format,
+                  search: searchTerm,
+                  status: activeStatus,
+                  dateFrom,
+                  dateTo,
+                });
+              } catch (err) {
+                setErrorMessage(err?.message || 'Failed to export bookings.');
+              } finally {
+                setExportingFormat('');
+              }
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => loadBookings(pagination.page)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#352440] bg-[#120B18] hover:bg-[#1f132b] text-xs font-semibold text-[#F5F2F8] transition-colors"
           >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          <span>Refresh</span>
-        </button>
+            <svg
+              className={`w-4 h-4 text-[#AE9ABB] ${loading ? 'animate-spin' : ''}`}
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Status Filter Tabs */}

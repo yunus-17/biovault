@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import AdminExportButtons from '../../components/admin/AdminExportButtons';
 import CustomerDetailModal from '../../components/admin/CustomerDetailModal';
-import { fetchAdminCustomers } from '../../services/adminCustomersApi';
+import { exportAdminCustomers, fetchAdminCustomers } from '../../services/adminCustomersApi';
 
 export default function AdminCustomersPage() {
   const [customers, setCustomers] = useState([]);
@@ -22,6 +23,7 @@ export default function AdminCustomersPage() {
   const [sortBy, setSortBy] = useState('latestActivity');
   const [sortOrder, setSortOrder] = useState('desc');
   const [loading, setLoading] = useState(true);
+  const [exportingFormat, setExportingFormat] = useState('');
   const [error, setError] = useState(null);
 
   // Selected customer for modal
@@ -135,9 +137,32 @@ export default function AdminCustomersPage() {
             Authoritative customer profiles derived dynamically from bookings and enquiries without data duplication.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto text-xs text-[#768340] bg-[#768340]/10 border border-[#768340]/30 px-3 py-1.5 rounded-full font-medium whitespace-nowrap">
-          <span className="w-2 h-2 rounded-full bg-[#768340] animate-pulse" />
-          <span>Read-Only Portal · Non-Destructive</span>
+        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+          <AdminExportButtons
+            exportingFormat={exportingFormat}
+            onExport={async (format) => {
+              setExportingFormat(format);
+              setError(null);
+              try {
+                await exportAdminCustomers({
+                  format,
+                  search,
+                  type: typeFilter,
+                  sortBy,
+                  sortOrder,
+                });
+              } catch (err) {
+                setError(err?.message || 'Failed to export customer records.');
+              } finally {
+                setExportingFormat('');
+              }
+            }}
+          />
+
+          <div className="flex items-center gap-2 text-xs text-[#768340] bg-[#768340]/10 border border-[#768340]/30 px-3 py-1.5 rounded-full font-medium whitespace-nowrap">
+            <span className="w-2 h-2 rounded-full bg-[#768340] animate-pulse" />
+            <span>Read-Only Portal · Non-Destructive</span>
+          </div>
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  exportBookings,
   getBookingById,
   listBookings,
   updateBookingNotes,
@@ -10,6 +11,9 @@ const adminBookingRouter = Router();
 
 // List bookings with search, status filter, date range, pagination
 adminBookingRouter.get('/', listBookings);
+
+// Export matching bookings as CSV or XLSX (must be before /:id)
+adminBookingRouter.get('/export', exportBookings);
 
 // Get single booking detail by ID or reference
 adminBookingRouter.get('/:id', getBookingById);

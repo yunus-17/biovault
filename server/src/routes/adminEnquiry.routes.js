@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  exportEnquiries,
   getEnquiryById,
   listEnquiries,
   updateEnquiryNotes,
@@ -10,6 +11,9 @@ const adminEnquiryRouter = Router();
 
 // List enquiries with search, status filters, date range, pagination
 adminEnquiryRouter.get('/', listEnquiries);
+
+// Export matching enquiries as CSV or XLSX (must be before /:id)
+adminEnquiryRouter.get('/export', exportEnquiries);
 
 // Get single enquiry detail
 adminEnquiryRouter.get('/:id', getEnquiryById);

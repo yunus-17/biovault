@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { downloadAdminExport } from '../utils/adminExportDownload';
 
 /**
  * Fetch paginated customers with search, relationship filter, and sorting.
@@ -27,4 +28,28 @@ export async function fetchAdminCustomers({
 export async function fetchAdminCustomerById(customerId) {
   const response = await apiClient.get(`/admin/customers/${encodeURIComponent(customerId)}`);
   return response.data;
+}
+
+/**
+ * Export all matching customers as CSV or XLSX.
+ */
+export async function exportAdminCustomers({
+  format = 'csv',
+  search = '',
+  type = 'all',
+  sortBy = 'latestActivity',
+  sortOrder = 'desc',
+} = {}) {
+  const params = {};
+  if (search.trim()) params.search = search.trim();
+  if (type && type !== 'all') params.type = type;
+  if (sortBy) params.sortBy = sortBy;
+  if (sortOrder) params.sortOrder = sortOrder;
+
+  return downloadAdminExport({
+    endpoint: '/admin/customers/export',
+    params,
+    format,
+    fallbackFilenamePrefix: 'biovault-customers',
+  });
 }
