@@ -48,9 +48,10 @@ export async function listPublicServices(request, response, next) {
 
     const services = await Service.find(filter)
       .sort({ sortOrder: 1, name: 1 })
-      .select('-__v')
+      .select('-__v -storageKey -storageProvider')
       .lean();
 
+    response.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return response.status(200).json({
       services,
       categories: SERVICE_CATEGORIES,
@@ -73,7 +74,7 @@ export async function getPublicServiceById(request, response, next) {
     }
 
     const service = await Service.findOne({ _id: id, isActive: true })
-      .select('-__v')
+      .select('-__v -storageKey -storageProvider')
       .lean();
 
     if (!service) {
@@ -82,6 +83,7 @@ export async function getPublicServiceById(request, response, next) {
       });
     }
 
+    response.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return response.status(200).json({ service });
   } catch (error) {
     return next(error);
@@ -100,7 +102,7 @@ export async function getPublicServiceBySlug(request, response, next) {
     }
 
     const service = await Service.findOne({ slug, isActive: true })
-      .select('-__v')
+      .select('-__v -storageKey -storageProvider')
       .lean();
 
     if (!service) {
@@ -109,6 +111,7 @@ export async function getPublicServiceBySlug(request, response, next) {
       });
     }
 
+    response.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return response.status(200).json({ service });
   } catch (error) {
     return next(error);
@@ -130,9 +133,10 @@ export async function getServicesByCategory(request, response, next) {
 
     const services = await Service.find({ category, isActive: true })
       .sort({ sortOrder: 1, name: 1 })
-      .select('-__v')
+      .select('-__v -storageKey -storageProvider')
       .lean();
 
+    response.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return response.status(200).json({
       services,
       category,

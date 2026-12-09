@@ -101,6 +101,16 @@ const enquirySchema = new mongoose.Schema(
       default: '',
       maxlength: 64,
     },
+
+    // Privacy / anonymization metadata
+    isAnonymized: {
+      type: Boolean,
+      default: false,
+    },
+    anonymizedAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );

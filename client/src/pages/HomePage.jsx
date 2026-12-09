@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import Lenis from 'lenis';
+import 'lenis/dist/lenis.css';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import HeroSection from '../components/home/HeroSection.jsx';
@@ -24,11 +25,11 @@ export default function HomePage() {
     }
 
     const lenis = new Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      lerp: 0.1,
       smoothWheel: true,
-      wheelMultiplier: 0.95,
-      touchMultiplier: 1.4,
+      wheelMultiplier: 1,
+      syncTouch: false,
+      anchors: false,
     });
 
     lenis.on('scroll', ScrollTrigger.update);
@@ -39,6 +40,7 @@ export default function HomePage() {
     gsap.ticker.add(onTick);
     gsap.ticker.lagSmoothing(0);
 
+    let active = true;
     const onAnchorClick = (event) => {
       const anchor = event.target.closest('a[href^="#"]');
       if (!anchor) return;
@@ -50,7 +52,7 @@ export default function HomePage() {
       event.preventDefault();
       lenis.scrollTo(target, {
         offset: hash === '#hero' ? -120 : -82,
-        duration: 1.1,
+        duration: 0.85,
       });
     };
 
@@ -61,10 +63,13 @@ export default function HomePage() {
         '.home-page > section:not(#hero)',
       );
       sections.forEach((section) => {
-        gsap.from(section, {
-          y: 22,
+        const items = section.querySelectorAll('[data-text-reveal]');
+        const target = items.length > 0 ? items : section;
+        gsap.from(target, {
+          y: 14,
           opacity: 0,
-          duration: 0.7,
+          duration: 0.54,
+          stagger: items.length > 0 ? 0.08 : 0,
           ease: 'power2.out',
           clearProps: 'transform,opacity',
           scrollTrigger: {
@@ -76,10 +81,21 @@ export default function HomePage() {
       });
     });
 
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready
+        .then(() => {
+          if (active) ScrollTrigger.refresh();
+        })
+        .catch(() => {});
+    }
+
     return () => {
+      active = false;
       ctx.revert();
       document.removeEventListener('click', onAnchorClick);
+      lenis.off('scroll', ScrollTrigger.update);
       gsap.ticker.remove(onTick);
+      gsap.ticker.lagSmoothing(500, 33);
       lenis.destroy();
     };
   }, []);

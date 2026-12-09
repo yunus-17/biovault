@@ -2,14 +2,26 @@ import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { isDatabaseConnected } from '../config/db.js';
 import Guard from '../models/Guard.js';
-
 import Booking from '../models/Booking.js';
 import Service from '../models/Service.js';
-import { dispatchBookingNotifications } from '../services/email/emailService.js';
+import { validateEmailConfig } from '../services/email/emailService.js';
+import { buildBookingOutboxJobDocs } from '../services/email/emailOutboxService.js';
+import { nudgeOutboxWorker } from '../services/email/emailOutboxWorker.js';
 import { buildWhatsAppClickToChat } from '../services/whatsappService.js';
 import { generateQuotationPdfBuffer } from '../services/pdfService.js';
 import { verifyReceiptToken } from '../helpers/receiptTokenHelper.js';
-import { generateReceiptTokenPair } from '../utils/tokenUtils.js';
+import { deriveVersionedReceiptToken } from '../utils/tokenUtils.js';
+import {
+  computeCanonicalBookingFingerprint,
+  normalizeBookingServices,
+} from '../utils/fingerprint.js';
+import {
+  abandonIdempotencySession,
+  acquireBookingLease,
+  commitBookingWithTransaction,
+  getIdempotencyStatus,
+  initIdempotencySession,
+} from '../services/bookingIdempotencyService.js';
 import { sanitizeString } from '../utils/sanitize.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -49,7 +61,14 @@ function parseOptionalPreferredDate(rawDate) {
   return { valid: true, value: parsed };
 }
 
-function formatSafeReceiptPayload(booking, whatsappMeta) {
+export function formatSafeReceiptPayload(booking, whatsappMeta) {
+  const resolvedWhatsapp =
+    whatsappMeta ||
+    buildWhatsAppClickToChat({
+      bookingId: booking.bookingId,
+      whatsappConsent: booking.whatsappConsent,
+    });
+
   return {
     bookingId: booking.bookingId,
     customerName: booking.customerName,
@@ -72,287 +91,503 @@ function formatSafeReceiptPayload(booking, whatsappMeta) {
     emailNotificationStatus: booking.emailNotificationStatus,
     whatsappNotificationStatus: booking.whatsappNotificationStatus,
     createdAt: booking.createdAt,
-    whatsapp: whatsappMeta,
+    whatsapp: resolvedWhatsapp,
   };
 }
 
-export async function createBooking(request, response, next) {
+function sendStructuredIdempotencyError(response, error) {
+  if (error.retryAfter) {
+    response.setHeader('Retry-After', String(error.retryAfter));
+  }
+  return response.status(error.status).json({
+    error: {
+      code: error.code || 'IDEMPOTENCY_ERROR',
+      message: error.message,
+      ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}),
+    },
+  });
+}
+
+/**
+ * Legacy 30-second Guard observation hook (migration coexistence).
+ * Never rejects legitimate enquiries carrying persistent idempotency credentials.
+ */
+async function observeLegacyGuardTelemetry(email, normalizedServices, GuardModel = Guard) {
   try {
-    if (!isDatabaseConnected()) {
-      return response.status(503).json({
-        error: {
-          message:
-            'Database connection is currently unavailable. Your booking could not be saved. Please try again shortly.',
-        },
-      });
-    }
-
-    const body = request.body;
-
-    // Honeypot spam protection
-    if (typeof body.website === 'string' && body.website.trim().length > 0) {
-      return response.status(400).json({
-        error: { message: 'Invalid booking submission.' },
-      });
-    }
-
-    const customerName = sanitizeString(body.customerName, 120);
-    const email = sanitizeString(body.email, 160).toLowerCase();
-    const phone = sanitizeString(body.phone, 30);
-    const organisation = sanitizeString(body.organisation, 160);
-    const location = sanitizeString(body.location, 200);
-    const sampleType = sanitizeString(body.sampleType, 120);
-    const sampleDescription = sanitizeString(body.sampleDescription, 1000);
-    const additionalRequirements = sanitizeString(body.additionalRequirements, 1500);
-
-    // ----- Parse payload -----
-  const servicesPayload = Array.isArray(body.services) ? body.services : null;
-  const emailConsent = body.emailConsent === true;
-  const whatsappConsent = body.whatsappConsent === true;
-
-  // Compute duplicate submission key (order‑independent)
-  let duplicateKey = '';
-  if (servicesPayload && servicesPayload.length > 0) {
-    const parts = servicesPayload.map((it) => {
-      const sid = sanitizeString(it.serviceId || '', 80);
-      const slug = sanitizeString(it.serviceSlug || '', 160).toLowerCase();
-      const qty = Number(it.quantity);
-      // Prefer ID if valid, else slug
-      const identifier = sid && mongoose.Types.ObjectId.isValid(sid) ? sid : slug;
-      return `${identifier}:${qty}`;
+    if (!email || !Array.isArray(normalizedServices) || normalizedServices.length === 0) return;
+    const duplicateKey = normalizedServices
+      .map((item) => `${item.canonicalId}:${item.quantity}`)
+      .sort()
+      .join('|');
+    const activeGuard = await GuardModel.exists({
+      email,
+      duplicateKey,
+      expiresAt: { $gt: new Date() },
     });
-    // Sort to make order‑independent
-    duplicateKey = parts.sort().join('|');
-  } else {
-    // Legacy single‑service path
-    const rawServiceId = sanitizeString(body.serviceId, 80);
-    const rawServiceSlug = sanitizeString(body.serviceSlug, 160).toLowerCase();
-    const quantity = Number(body.quantity);
-    const identifier = rawServiceId && mongoose.Types.ObjectId.isValid(rawServiceId) ? rawServiceId : rawServiceSlug;
-    duplicateKey = `${identifier}:${quantity}`;
+    if (activeGuard) {
+      console.info('[guard-observation] Legacy service-key match bypassed safely under persistent idempotency.');
+    }
+  } catch {
+    // Observation telemetry must never interfere with booking persistence
   }
+}
 
-  // ---- Atomic duplicate‑submission guard ----
-  // Acquire guard atomically, respecting expiry.
-  const now = new Date();
-  const guardExpiry = new Date(now.getTime() + 30 * 1000);
-  try {
-    await Guard.findOneAndUpdate(
-      {
-        email,
-        duplicateKey,
-        $or: [
-          { expiresAt: { $lte: now } },
-          { expiresAt: { $exists: false } },
-        ],
-      },
-      { $set: { expiresAt: guardExpiry } },
-      { upsert: true, new: true, rawResult: true },
-    );
-  } catch (e) {
-    // Duplicate key error means an unexpired guard already exists.
-    if (e.code === 11000) {
-      return response
-        .status(409)
-        .json({ error: { message: 'Duplicate booking submission detected.' } });
-    }
-    return next(e);
-  }
+export function createInitIdempotencyHandler(deps = {}) {
+  return async function initBookingIdempotency(request, response, next) {
+    try {
+      if (!isDatabaseConnected() && !deps.models) {
+        return response.status(503).json({
+          error: {
+            code: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection is currently unavailable. Please try again shortly.',
+          },
+        });
+      }
 
+      const initRequestId = sanitizeString(request.get('x-init-request-id'), 80);
+      const recoveryToken = sanitizeString(request.get('x-recovery-token'), 200);
 
-    // ----- Validation -----
-    if (customerName.length < 2) {
-      return response.status(400).json({ error: { message: 'Full name is required (minimum 2 characters).' } });
-    }
-    if (!EMAIL_REGEX.test(email)) {
-      return response.status(400).json({ error: { message: 'A valid email address is required.' } });
-    }
-    if (!PHONE_REGEX.test(phone)) {
-      return response.status(400).json({ error: { message: 'Phone number must contain exactly 10 digits (0–9 only).' } });
-    }
-    if (organisation && !ORGANISATION_REGEX.test(organisation)) {
-      return response.status(400).json({
-        error: { message: "Institution / Organisation may only contain English letters, spaces, &, -, ', and ." },
+      const result = await initIdempotencySession({
+        initRequestId,
+        recoveryToken,
+        nowFn: deps.nowFn,
+        models: deps.models,
       });
-    }
-    if (!sampleType) {
-      return response.status(400).json({ error: { message: 'Sample type is required.' } });
-    }
-    if (sampleType.length < 2 || !SAMPLE_TYPE_REGEX.test(sampleType) || !/[A-Za-z]/.test(sampleType)) {
-      return response.status(400).json({
-        error: {
-          message:
-            'Sample type may only contain English letters, spaces, hyphens, apostrophes, periods, and parentheses (no numbers or special characters).',
-        },
-      });
-    }
-    if (!emailConsent) {
-      return response.status(400).json({
-        error: { message: 'Email confirmation consent is required to submit a booking.' },
-      });
-    }
 
-    let servicesArray = [];
-    let subtotal = 0;
+      return response.status(result.statusCode).json({
+        idempotencyKey: result.idempotencyKey,
+        status: result.status,
+      });
+    } catch (error) {
+      if (error?.status) {
+        return sendStructuredIdempotencyError(response, error);
+      }
+      return next(error);
+    }
+  };
+}
 
-    if (servicesPayload) {
-      // Multi‑service flow
-      for (const item of servicesPayload) {
-        const itemServiceId = sanitizeString(item.serviceId || '', 80);
-        const itemServiceSlug = sanitizeString(item.serviceSlug || '', 160).toLowerCase();
-        const itemQuantity = Number(item.quantity);
-        if (!itemServiceId && !itemServiceSlug) {
-          return response.status(400).json({ error: { message: 'Each selected service must have an ID or slug.' } });
+export function createGetIdempotencyStatusHandler(deps = {}) {
+  return async function getBookingIdempotencyStatus(request, response, next) {
+    try {
+      if (!isDatabaseConnected() && !deps.models) {
+        return response.status(503).json({
+          error: {
+            code: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection is currently unavailable. Please try again shortly.',
+          },
+        });
+      }
+
+      const key = sanitizeString(request.params.key, 80);
+      const recoveryToken = sanitizeString(request.get('x-recovery-token'), 200);
+
+      const statusResult = await getIdempotencyStatus({
+        key,
+        recoveryToken,
+        nowFn: deps.nowFn,
+        secretRegistry: deps.secretRegistry,
+        models: deps.models,
+      });
+
+      if (!statusResult) {
+        return response.status(404).json({
+          status: 'not_found',
+          error: {
+            code: 'IDEMPOTENCY_SESSION_NOT_FOUND',
+            message: 'Submission session not found.',
+          },
+        });
+      }
+
+      if (statusResult.status === 'completed') {
+        const whatsappMeta = buildWhatsAppClickToChat({
+          bookingId: statusResult.booking.bookingId,
+          whatsappConsent: statusResult.booking.whatsappConsent,
+        });
+        response.setHeader('Cache-Control', 'no-store');
+        return response.status(200).json({
+          status: 'completed',
+          bookingId: statusResult.bookingId,
+          receiptToken: statusResult.receiptToken,
+          booking: formatSafeReceiptPayload(statusResult.booking, whatsappMeta),
+          whatsapp: whatsappMeta,
+        });
+      }
+
+      response.setHeader('Cache-Control', 'no-store');
+      return response.status(200).json(statusResult);
+    } catch (error) {
+      if (error?.status) {
+        return sendStructuredIdempotencyError(response, error);
+      }
+      return next(error);
+    }
+  };
+}
+
+export function createAbandonIdempotencyHandler(deps = {}) {
+  return async function abandonBookingEnquiry(request, response, next) {
+    try {
+      if (!isDatabaseConnected() && !deps.models) {
+        return response.status(503).json({
+          error: {
+            code: 'DATABASE_UNAVAILABLE',
+            message: 'Database connection is currently unavailable. Please try again shortly.',
+          },
+        });
+      }
+
+      const key = sanitizeString(request.params.key, 80);
+      const recoveryToken = sanitizeString(request.get('x-recovery-token'), 200);
+
+      const result = await abandonIdempotencySession({
+        key,
+        recoveryToken,
+        nowFn: deps.nowFn,
+        models: deps.models,
+      });
+
+      return response.status(200).json(result);
+    } catch (error) {
+      if (error?.status) {
+        return sendStructuredIdempotencyError(response, error);
+      }
+      return next(error);
+    }
+  };
+}
+
+export function createBookingHandler(deps = {}) {
+  const emailConfigValidator = deps.emailConfigValidator || validateEmailConfig;
+  const outboxNudger = deps.outboxNudger || nudgeOutboxWorker;
+  const BookingModel = deps.models?.Booking || Booking;
+  const ServiceModel = deps.models?.Service || Service;
+  const GuardModel = deps.models?.Guard || Guard;
+
+  return async function createBooking(request, response, next) {
+    try {
+      if (!isDatabaseConnected() && !deps.models) {
+        return response.status(503).json({
+          error: {
+            code: 'DATABASE_UNAVAILABLE',
+            message:
+              'Database connection is currently unavailable. Your booking could not be saved. Please try again shortly.',
+          },
+        });
+      }
+
+      const body = request.body || {};
+
+      // Honeypot spam protection
+      if (typeof body.website === 'string' && body.website.trim().length > 0) {
+        return response.status(400).json({
+          error: { code: 'INVALID_SUBMISSION', message: 'Invalid booking submission.' },
+        });
+      }
+
+      const idempotencyKey = sanitizeString(request.get('idempotency-key'), 80);
+      const recoveryToken = sanitizeString(request.get('x-recovery-token'), 200);
+
+      if (!idempotencyKey || !recoveryToken) {
+        return response.status(400).json({
+          error: {
+            code: 'IDEMPOTENCY_CREDENTIALS_REQUIRED',
+            message: 'Initialized submission credentials (Idempotency-Key and X-Recovery-Token) are required.',
+          },
+        });
+      }
+
+      const customerName = sanitizeString(body.customerName, 120);
+      const email = sanitizeString(body.email, 160).toLowerCase();
+      const phone = sanitizeString(body.phone, 30);
+      const organisation = sanitizeString(body.organisation, 160);
+      const location = sanitizeString(body.location, 200);
+      const sampleType = sanitizeString(body.sampleType, 120);
+      const sampleDescription = sanitizeString(body.sampleDescription, 1000);
+      const additionalRequirements = sanitizeString(body.additionalRequirements, 1500);
+
+      const emailConsent = body.emailConsent === true;
+      const whatsappConsent = body.whatsappConsent === true;
+      const normalizedServices = normalizeBookingServices(body);
+      const requestFingerprint = computeCanonicalBookingFingerprint(body);
+
+      // ----- Input Validation BEFORE touching lease state -----
+      if (customerName.length < 2) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: 'Full name is required (minimum 2 characters).' },
+        });
+      }
+      if (!EMAIL_REGEX.test(email)) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: 'A valid email address is required.' },
+        });
+      }
+      if (!PHONE_REGEX.test(phone)) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: 'Phone number must contain exactly 10 digits (0–9 only).' },
+        });
+      }
+      if (organisation && !ORGANISATION_REGEX.test(organisation)) {
+        return response.status(400).json({
+          error: {
+            code: 'INVALID_INPUT',
+            message: "Institution / Organisation may only contain English letters, spaces, &, -, ', and .",
+          },
+        });
+      }
+      if (!sampleType) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: 'Sample type is required.' },
+        });
+      }
+      if (sampleType.length < 2 || !SAMPLE_TYPE_REGEX.test(sampleType) || !/[A-Za-z]/.test(sampleType)) {
+        return response.status(400).json({
+          error: {
+            code: 'INVALID_INPUT',
+            message:
+              'Sample type may only contain English letters, spaces, hyphens, apostrophes, periods, and parentheses (no numbers or special characters).',
+          },
+        });
+      }
+      if (!emailConsent) {
+        return response.status(400).json({
+          error: {
+            code: 'INVALID_INPUT',
+            message: 'Email confirmation consent is required to submit a booking.',
+          },
+        });
+      }
+      if (normalizedServices.length === 0) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: 'Please select at least one service.' },
+        });
+      }
+      for (const item of normalizedServices) {
+        if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10000) {
+          return response.status(400).json({
+            error: {
+              code: 'INVALID_INPUT',
+              message: 'Quantity must be a positive whole number (1–10000) for each service.',
+            },
+          });
         }
-        if (!Number.isInteger(itemQuantity) || itemQuantity < 1 || itemQuantity > 10000) {
-          return response.status(400).json({ error: { message: 'Quantity must be a positive whole number (1–10000) for each service.' } });
-        }
-        // Resolve service record
+      }
+
+      const dateCheck = parseOptionalPreferredDate(body.preferredDate);
+      if (!dateCheck.valid) {
+        return response.status(400).json({
+          error: { code: 'INVALID_INPUT', message: dateCheck.message },
+        });
+      }
+
+      // Passive observation-only check for legacy Guard (never blocks distinct enquiries)
+      await observeLegacyGuardTelemetry(email, normalizedServices, GuardModel);
+
+      // ----- Step 1: Acquire Idempotency Execution Lease or Replay Completed -----
+      const leaseResult = await acquireBookingLease({
+        key: idempotencyKey,
+        recoveryToken,
+        requestFingerprint,
+        workerId: deps.workerId,
+        nowFn: deps.nowFn,
+        secretRegistry: deps.secretRegistry,
+        models: deps.models,
+      });
+
+      if (leaseResult.action === 'replay') {
+        const whatsappMeta = buildWhatsAppClickToChat({
+          bookingId: leaseResult.booking.bookingId,
+          whatsappConsent: leaseResult.booking.whatsappConsent,
+        });
+        response.setHeader('X-Idempotent-Replay', 'true');
+        response.setHeader('Cache-Control', 'no-store');
+        return response.status(200).json({
+          message: 'Booking enquiry retrieved successfully.',
+          receiptToken: leaseResult.receiptToken,
+          booking: formatSafeReceiptPayload(leaseResult.booking, whatsappMeta),
+          whatsapp: whatsappMeta,
+          idempotentReplay: true,
+        });
+      }
+
+      // ----- Step 2: Resolve Services & Prepare Immutable Booking Snapshot -----
+      const servicesArray = [];
+      let subtotal = 0;
+
+      for (const item of normalizedServices) {
         const svcQuery = { isActive: true };
-        if (itemServiceId && mongoose.Types.ObjectId.isValid(itemServiceId)) {
-          svcQuery._id = itemServiceId;
-        } else if (itemServiceSlug) {
-          svcQuery.slug = itemServiceSlug;
+        if (item.serviceId && mongoose.Types.ObjectId.isValid(item.serviceId)) {
+          svcQuery._id = item.serviceId;
+        } else if (item.serviceSlug) {
+          svcQuery.slug = item.serviceSlug;
         } else {
-          return response.status(400).json({ error: { message: 'Invalid service identifier in services list.' } });
+          return response.status(400).json({
+            error: { code: 'INVALID_INPUT', message: 'Invalid service identifier in services list.' },
+          });
         }
-        const svc = await Service.findOne(svcQuery).lean();
+
+        const svc = await ServiceModel.findOne(svcQuery).lean();
         if (!svc) {
-          return response.status(404).json({ error: { message: 'One of the selected services was not found or is inactive.' } });
+          return response.status(404).json({
+            error: {
+              code: 'SERVICE_NOT_FOUND',
+              message: 'One of the selected services was not found or is inactive.',
+            },
+          });
         }
+
         const unitPrice = typeof svc.price === 'number' && svc.price !== null ? svc.price : 0;
-        const lineTotal = svc.priceStatus === 'quote_only' ? 0 : unitPrice * itemQuantity;
+        const lineTotal = svc.priceStatus === 'quote_only' ? 0 : unitPrice * item.quantity;
         subtotal += lineTotal;
         servicesArray.push({
           serviceId: svc._id,
           serviceNameSnapshot: svc.name,
           serviceSlug: svc.slug,
-          quantity: itemQuantity,
+          quantity: item.quantity,
           unitPriceSnapshot: unitPrice,
           lineTotal,
           priceStatus: svc.priceStatus,
         });
       }
-    } else {
-      // Single‑service fallback (original behaviour)
-      const rawServiceId = sanitizeString(body.serviceId, 80);
-      const rawServiceSlug = sanitizeString(body.serviceSlug, 160).toLowerCase();
-      const quantity = Number(body.quantity);
-      if (!rawServiceId && !rawServiceSlug) {
-        return response.status(400).json({ error: { message: 'Please select a service.' } });
-      }
-      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
-        return response.status(400).json({ error: { message: 'Quantity must be a positive whole number (1–10000).' } });
-      }
-      // Resolve single service
-      const svcQuery = { isActive: true };
-      if (rawServiceId && mongoose.Types.ObjectId.isValid(rawServiceId)) {
-        svcQuery._id = rawServiceId;
-      } else if (rawServiceSlug) {
-        svcQuery.slug = rawServiceSlug;
-      } else {
-        return response.status(400).json({ error: { message: 'Invalid service identifier.' } });
-      }
-      const svc = await Service.findOne(svcQuery).lean();
-      if (!svc) {
-        return response.status(404).json({ error: { message: 'Selected service was not found or is currently inactive.' } });
-      }
-      const unitPrice = typeof svc.price === 'number' && svc.price !== null ? svc.price : 0;
-      const lineTotal = svc.priceStatus === 'quote_only' ? 0 : unitPrice * quantity;
-      subtotal = lineTotal;
-      servicesArray = [{
-        serviceId: svc._id,
-        serviceNameSnapshot: svc.name,
-        serviceSlug: svc.slug,
-        quantity,
-        unitPriceSnapshot: unitPrice,
-        lineTotal,
-        priceStatus: svc.priceStatus,
-      }];
-    }
 
+      const duplicateKey = normalizedServices
+        .map((item) => `${item.canonicalId}:${item.quantity}`)
+        .sort()
+        .join('|');
 
-    const dateCheck = parseOptionalPreferredDate(body.preferredDate);
-    if (!dateCheck.valid) {
-      return response.status(400).json({
-        error: { message: dateCheck.message },
+      const emailConfig = emailConfigValidator();
+      const initialCustomerEmailStatus = emailConsent
+        ? (emailConfig.configured ? 'pending' : 'not_configured')
+        : 'skipped';
+      const initialAdminEmailStatus = emailConfig.configured ? 'pending' : 'not_configured';
+
+      // ----- Step 3: Execute Transactional Commit Following Strict 8-Step Ordering + Outbox -----
+      const commitResult = await commitBookingWithTransaction({
+        idempotencyKey,
+        recoveryTokenHash: leaseResult.recoveryTokenHash,
+        activeLease: leaseResult.activeLease,
+        nowFn: deps.nowFn,
+        secretRegistry: deps.secretRegistry,
+        models: deps.models,
+        formatSafeReceiptPayload: (doc) => formatSafeReceiptPayload(doc),
+        buildOutboxJobs: ({ booking, now }) =>
+          buildBookingOutboxJobDocs(booking, {
+            emailConfig,
+            now,
+          }),
+        buildBookingDocument: async ({ idempotencyKey: cleanKey, session }) => {
+          let bookingId = generateBookingReference();
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const existsQuery = BookingModel.exists({ bookingId });
+            if (session) existsQuery.session(session);
+            const exists = await existsQuery;
+            if (!exists) break;
+            bookingId = generateBookingReference();
+          }
+
+          const derivedToken = deriveVersionedReceiptToken({
+            bookingId,
+            idempotencyKey: cleanKey,
+            secretRegistry: deps.secretRegistry,
+          });
+          const receiptTokenExpiresAt = new Date(
+            Date.now() + RECEIPT_TTL_DAYS * 24 * 60 * 60 * 1000,
+          );
+          const whatsappMeta = buildWhatsAppClickToChat({
+            bookingId,
+            whatsappConsent,
+          });
+          const primaryService = servicesArray[0] || {};
+
+          return {
+            derivedToken,
+            docData: {
+              bookingId,
+              idempotencyKey: cleanKey,
+              duplicateKey,
+              customerName,
+              email,
+              phone,
+              organisation,
+              location,
+              services: servicesArray,
+              subtotal,
+              estimatedTotal: subtotal,
+              serviceId: primaryService.serviceId || undefined,
+              serviceNameSnapshot: primaryService.serviceNameSnapshot || undefined,
+              serviceSlug: primaryService.serviceSlug || undefined,
+              quantity: primaryService.quantity || undefined,
+              sampleType,
+              sampleDescription,
+              additionalRequirements,
+              preferredDate: dateCheck.value,
+              emailConsent,
+              whatsappConsent,
+              status: 'pending',
+              emailNotificationStatus: initialCustomerEmailStatus,
+              internalNotificationStatus: initialAdminEmailStatus,
+              whatsappNotificationStatus: whatsappMeta.status,
+              receiptTokenHash: derivedToken.hash,
+              receiptTokenExpiresAt,
+              receiptTokenVersion: derivedToken.version,
+            },
+          };
+        },
       });
+
+      const { booking: committedBooking, receiptToken, idempotentReplay } = commitResult;
+
+      if (idempotentReplay) {
+        const whatsappMeta = buildWhatsAppClickToChat({
+          bookingId: committedBooking.bookingId,
+          whatsappConsent: committedBooking.whatsappConsent,
+        });
+        response.setHeader('X-Idempotent-Replay', 'true');
+        response.setHeader('Cache-Control', 'no-store');
+        return response.status(200).json({
+          message: 'Booking enquiry retrieved successfully.',
+          receiptToken,
+          booking: formatSafeReceiptPayload(committedBooking, whatsappMeta),
+          whatsapp: whatsappMeta,
+          idempotentReplay: true,
+        });
+      }
+
+      // ----- Step 4: Nudge Durable Outbox Worker (Non-Blocking; Strictly Outside Transaction) -----
+      if (emailConfig.configured && typeof outboxNudger === 'function') {
+        try {
+          outboxNudger();
+        } catch {
+          // Worker nudge failure must never affect saved booking or HTTP 201 response
+        }
+      }
+
+      const whatsappMeta = buildWhatsAppClickToChat({
+        bookingId: committedBooking.bookingId,
+        whatsappConsent: committedBooking.whatsappConsent,
+      });
+
+      response.setHeader('Cache-Control', 'no-store');
+      return response.status(201).json({
+        message: 'Booking enquiry submitted successfully.',
+        receiptToken,
+        booking: formatSafeReceiptPayload(committedBooking, whatsappMeta),
+        whatsapp: whatsappMeta,
+      });
+    } catch (error) {
+      if (error?.status) {
+        return sendStructuredIdempotencyError(response, error);
+      }
+      return next(error);
     }
-
-    let bookingId = generateBookingReference();
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const exists = await Booking.exists({ bookingId });
-      if (!exists) break;
-      bookingId = generateBookingReference();
-    }
-
-    const { token: receiptToken, hash: receiptTokenHash } = generateReceiptTokenPair();
-    const receiptTokenExpiresAt = new Date(
-      Date.now() + RECEIPT_TTL_DAYS * 24 * 60 * 60 * 1000,
-    );
-
-    const whatsappMeta = buildWhatsAppClickToChat({
-      bookingId,
-      whatsappConsent,
-    });
-
-    // Derive backward-compat single-service fields from servicesArray[0]
-    const primaryService = servicesArray[0] || {};
-
-    const created = await Booking.create({
-      bookingId,
-      customerName,
-      email,
-      phone,
-      organisation,
-      location,
-      // Multi-service snapshot
-      services: servicesArray,
-      subtotal,
-      estimatedTotal: subtotal,
-      // Backward-compat single-service fields (populated from first service)
-      serviceId: primaryService.serviceId || undefined,
-      serviceNameSnapshot: primaryService.serviceNameSnapshot || undefined,
-      serviceSlug: primaryService.serviceSlug || undefined,
-      quantity: primaryService.quantity || undefined,
-      sampleType,
-      sampleDescription,
-      additionalRequirements,
-      preferredDate: dateCheck.value,
-      emailConsent,
-      whatsappConsent,
-      status: 'pending',
-      emailNotificationStatus: emailConsent ? 'pending' : 'skipped',
-      internalNotificationStatus: 'pending',
-      whatsappNotificationStatus: whatsappMeta.status,
-      receiptTokenHash,
-      receiptTokenExpiresAt,
-    });
-
-    // Secondary operation: dispatch customer & internal notifications independently after DB persistence
-    try {
-      const emailOutcome = await dispatchBookingNotifications(created);
-      created.emailNotificationStatus = emailOutcome.emailNotificationStatus;
-      created.internalNotificationStatus = emailOutcome.internalNotificationStatus;
-      created.customerEmailSentAt = emailOutcome.customerEmailSentAt;
-      created.adminEmailSentAt = emailOutcome.adminEmailSentAt;
-      created.customerEmailErrorCode = emailOutcome.customerEmailErrorCode;
-      created.adminEmailErrorCode = emailOutcome.adminEmailErrorCode;
-      await created.save();
-    } catch {
-      // Email notification or status-update failure must never invalidate a saved booking
-    }
-
-    return response.status(201).json({
-      message: 'Booking enquiry submitted successfully.',
-      receiptToken,
-      booking: formatSafeReceiptPayload(created, whatsappMeta),
-      whatsapp: whatsappMeta,
-    });
-  } catch (error) {
-    return next(error);
-  }
+  };
 }
+
+export const initBookingIdempotency = createInitIdempotencyHandler();
+export const getBookingIdempotencyStatus = createGetIdempotencyStatusHandler();
+export const abandonBookingEnquiry = createAbandonIdempotencyHandler();
+export const createBooking = createBookingHandler();
 
 export async function getBookingReceipt(request, response, next) {
   try {

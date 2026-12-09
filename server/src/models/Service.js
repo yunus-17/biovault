@@ -147,6 +147,28 @@ const serviceSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    storageProvider: {
+      type: String,
+      enum: ['local', 'supabase', 'external_url', ''],
+      default: '',
+    },
+    storageKey: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 500,
+    },
+    imageMimeType: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 64,
+    },
+    imageFileSize: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
 
     // --- Status & ordering ---
     isActive: {

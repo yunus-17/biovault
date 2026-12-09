@@ -1,9 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import AdminExportButtons from '../../components/admin/AdminExportButtons';
 import CustomerDetailModal from '../../components/admin/CustomerDetailModal';
-import { exportAdminCustomers, fetchAdminCustomers } from '../../services/adminCustomersApi';
+import { useAdminAuth } from '../../context/AdminAuthContext';
+import {
+  anonymizeAdminCustomer,
+  deleteAdminCustomer,
+  exportAdminCustomers,
+  fetchAdminCustomers,
+} from '../../services/adminCustomersApi';
 
 export default function AdminCustomersPage() {
+  const { admin } = useAdminAuth();
+  const isSuperAdmin = admin?.role === 'superadmin';
+  const isDeletingRef = useRef(false);
+  const isAnonymizingRef = useRef(false);
+
   const [customers, setCustomers] = useState([]);
   const [metrics, setMetrics] = useState({
     totalCustomers: 0,
@@ -25,11 +37,17 @@ export default function AdminCustomersPage() {
   const [loading, setLoading] = useState(true);
   const [exportingFormat, setExportingFormat] = useState('');
   const [error, setError] = useState(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Selected customer for modal
+  // Selected customer for modal & deletion
   const [selectedCustomerId, setSelectedCustomerId] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [copiedField, setCopiedField] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [anonymizeTarget, setAnonymizeTarget] = useState(null);
+  const [anonymizing, setAnonymizing] = useState(false);
+  const [actionStatus, setActionStatus] = useState(null);
 
   // Debounce search input
   useEffect(() => {
@@ -74,7 +92,77 @@ export default function AdminCustomersPage() {
     return () => {
       isMounted = false;
     };
-  }, [pagination.page, pagination.limit, search, typeFilter, sortBy, sortOrder]);
+  }, [pagination.page, pagination.limit, search, typeFilter, sortBy, sortOrder, reloadNonce]);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting || isDeletingRef.current) return;
+    isDeletingRef.current = true;
+    setDeleting(true);
+    setActionStatus(null);
+    try {
+      const result = await deleteAdminCustomer(deleteTarget.id);
+      setActionStatus({
+        type: 'success',
+        message: result?.message || `Customer "${deleteTarget.name}" (${deleteTarget.email}) deleted successfully.`,
+      });
+      setDeleteTarget(null);
+      if (customers.length === 1 && pagination.page > 1) {
+        setPagination((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }));
+      } else {
+        setReloadNonce((n) => n + 1);
+      }
+    } catch (err) {
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to delete customer record.';
+      setActionStatus({
+        type: 'error',
+        message: msg,
+      });
+      setDeleteTarget(null);
+    } finally {
+      isDeletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const handleConfirmAnonymize = async () => {
+    if (!anonymizeTarget || anonymizing || isAnonymizingRef.current) return;
+    isAnonymizingRef.current = true;
+    setAnonymizing(true);
+    setActionStatus(null);
+    try {
+      const result = await anonymizeAdminCustomer(anonymizeTarget.id);
+      setActionStatus({
+        type: 'success',
+        message:
+          result?.message ||
+          `Customer "${anonymizeTarget.name}" (${anonymizeTarget.email}) personal information has been permanently anonymized.`,
+      });
+      setAnonymizeTarget(null);
+      if (customers.length === 1 && pagination.page > 1) {
+        setPagination((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }));
+      } else {
+        setReloadNonce((n) => n + 1);
+      }
+    } catch (err) {
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to anonymize customer records.';
+      setActionStatus({
+        type: 'error',
+        message: msg,
+      });
+      setAnonymizeTarget(null);
+    } finally {
+      isAnonymizingRef.current = false;
+      setAnonymizing(false);
+    }
+  };
 
   const handleOpenDetail = (customerId) => {
     setSelectedCustomerId(customerId);
@@ -223,6 +311,7 @@ export default function AdminCustomersPage() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+              aria-label="Search customers"
               placeholder="Search by customer name, email, phone, or institution..."
               className="w-full pl-9 pr-8 py-2 bg-[#0B0710] border border-[#352440] rounded-xl text-xs text-[#F5F2F8] placeholder-[#AE9ABB]/60 focus:outline-none focus:border-[#5A3798]"
             />
@@ -230,6 +319,7 @@ export default function AdminCustomersPage() {
               <button
                 type="button"
                 onClick={() => setSearchInput('')}
+                aria-label="Clear search"
                 className="absolute inset-y-0 right-2.5 flex items-center text-[#AE9ABB] hover:text-[#F5F2F8]"
               >
                 ✕
@@ -238,15 +328,18 @@ export default function AdminCustomersPage() {
           </div>
 
           {/* Sort Controls */}
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-[#AE9ABB] whitespace-nowrap">Sort:</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="customer-sort" className="text-xs text-[#AE9ABB] whitespace-nowrap">
+              Sort:
+            </label>
             <select
+              id="customer-sort"
               value={sortBy}
               onChange={(e) => {
                 setSortBy(e.target.value);
                 setPagination((prev) => ({ ...prev, page: 1 }));
               }}
-              className="bg-[#0B0710] border border-[#352440] rounded-xl px-3 py-2 text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
+              className="flex-1 min-w-0 sm:flex-initial bg-[#0B0710] border border-[#352440] rounded-xl px-3 py-2 text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
             >
               <option value="latestActivity">Latest Activity</option>
               <option value="totalBookings">Most Bookings</option>
@@ -295,6 +388,28 @@ export default function AdminCustomersPage() {
           ))}
         </div>
       </div>
+
+      {/* Action Result Banner */}
+      {actionStatus && (
+        <div
+          role={actionStatus.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-start justify-between gap-3 p-4 rounded-xl border text-xs ${
+            actionStatus.type === 'error'
+              ? 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+              : 'border-[#768340]/50 bg-[#768340]/15 text-[#b4c468]'
+          }`}
+        >
+          <span>{actionStatus.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionStatus(null)}
+            aria-label="Dismiss notification"
+            className="text-current opacity-70 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Customer Data Table */}
       <div className="border border-[#352440] rounded-2xl bg-[#0D0813] overflow-hidden shadow-xl">
@@ -405,13 +520,43 @@ export default function AdminCustomersPage() {
 
                       {/* Actions */}
                       <td className="px-5 py-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetail(c.id)}
-                          className="px-3.5 py-1.5 rounded-lg border border-[#5A3798]/60 bg-[#5A3798]/20 hover:bg-[#5A3798]/40 text-[#F5F2F8] text-xs font-medium transition-all"
-                        >
-                          View Dossier
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDetail(c.id)}
+                            className="px-3.5 py-1.5 rounded-lg border border-[#5A3798]/60 bg-[#5A3798]/20 hover:bg-[#5A3798]/40 text-[#F5F2F8] text-xs font-medium transition-all"
+                          >
+                            View Dossier
+                          </button>
+                          {isSuperAdmin && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={deleting || anonymizing}
+                                onClick={() => {
+                                  setActionStatus(null);
+                                  setAnonymizeTarget(c);
+                                }}
+                                aria-label={`Anonymize customer ${c.name}`}
+                                className="px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-medium transition-all disabled:opacity-50"
+                              >
+                                Anonymize Customer
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deleting || anonymizing}
+                                onClick={() => {
+                                  setActionStatus(null);
+                                  setDeleteTarget(c);
+                                }}
+                                aria-label={`Delete customer ${c.name}`}
+                                className="px-3 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-medium transition-all disabled:opacity-50"
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -472,6 +617,71 @@ export default function AdminCustomersPage() {
         customerId={selectedCustomerId}
         isOpen={isModalOpen}
         onClose={handleCloseDetail}
+      />
+
+      {/* Anonymize Customer PII Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(anonymizeTarget)}
+        title="Anonymize Customer"
+        variant="warning"
+        confirmLabel="Confirm Anonymize"
+        loading={anonymizing}
+        onConfirm={handleConfirmAnonymize}
+        onCancel={() => !anonymizing && setAnonymizeTarget(null)}
+        message={
+          anonymizeTarget ? (
+            <div className="space-y-3">
+              <p>
+                This action will permanently anonymize personal information for{' '}
+                <strong className="text-[#F5F2F8]">{anonymizeTarget.name}</strong> (
+                <span className="font-mono text-[#F5F2F8]">{anonymizeTarget.email}</span>).
+              </p>
+              <p className="text-xs text-[#AE9ABB]">
+                Affected historical records:{' '}
+                <strong className="text-[#F5F2F8]">{anonymizeTarget.totalBookings || 0}</strong>{' '}
+                booking(s) and{' '}
+                <strong className="text-[#F5F2F8]">{anonymizeTarget.totalEnquiries || 0}</strong>{' '}
+                enquiry record(s). Personal identifiers (name, email, phone, organisation, location)
+                will be replaced irreversibly, while booking IDs, services, dates, statuses, and
+                financial history will remain intact.
+              </p>
+            </div>
+          ) : (
+            ''
+          )
+        }
+      />
+
+      {/* Delete Customer Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Customer Record"
+        variant="danger"
+        confirmLabel="Delete Customer"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        message={
+          deleteTarget ? (
+            <div className="space-y-3">
+              <p>
+                You are requesting permanent deletion for customer{' '}
+                <strong className="text-[#F5F2F8]">{deleteTarget.name}</strong> (
+                <span className="font-mono text-[#F5F2F8]">{deleteTarget.email}</span>
+                {deleteTarget.institution && deleteTarget.institution !== '—'
+                  ? `, ${deleteTarget.institution}`
+                  : ''}
+                ).
+              </p>
+              <p className="text-xs text-[#AE9ABB]">
+                Linked historical records: <strong className="text-[#F5F2F8]">{deleteTarget.totalBookings || 0}</strong> booking(s) and{' '}
+                <strong className="text-[#F5F2F8]">{deleteTarget.totalEnquiries || 0}</strong> enquiry record(s). Historical bookings, enquiries, and audit logs are never cascade-deleted; deletion will be blocked if related records exist.
+              </p>
+            </div>
+          ) : (
+            ''
+          )
+        }
       />
     </div>
   );

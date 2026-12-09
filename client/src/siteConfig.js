@@ -9,7 +9,16 @@ export const siteConfig = {
     tagline: 'Microbial Solutions for a Healthier Tomorrow',
     statement: 'Culture · Preserve · Innovate',
     logoSrc: '/brand/biovault-logo.jpeg',
+    logoWebpSrc: '/brand/biovault-logo.webp',
     logoAlt: 'BIOVAULT logo',
+  },
+
+  seo: {
+    siteName: 'BIOVAULT',
+    siteUrl: (import.meta.env?.VITE_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, ''),
+    defaultTitle: 'BIOVAULT | Microbial Culture Banking & Research Solutions',
+    defaultDescription:
+      'BIOVAULT provides microbial culture banking, identification, characterization, molecular analysis, and long-term preservation solutions for research and institutions.',
   },
 
   // Configurable future-page routes. Set `implemented: true` when each module is built.

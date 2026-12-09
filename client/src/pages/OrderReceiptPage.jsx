@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState, useMemo } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import { downloadBookingQuotationPdf, fetchBookingReceipt } from '../services/bookingsApi.js';
+import {
+  extractAndSanitizeReceiptToken,
+  removeTabReceiptToken,
+} from '../utils/receiptUrlHelper.js';
 
 function formatEmailStatusLabel(status, emailConsent) {
   if (!emailConsent || status === 'skipped') {
@@ -22,8 +26,7 @@ function formatEmailStatusLabel(status, emailConsent) {
 
 export default function OrderReceiptPage() {
   const { bookingId } = useParams();
-  const [searchParams] = useSearchParams();
-  const token = (searchParams.get('token') || '').trim();
+  const [token, setToken] = useState(() => extractAndSanitizeReceiptToken({ bookingId }));
 
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -31,6 +34,10 @@ export default function OrderReceiptPage() {
   const [copied, setCopied] = useState(false);
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [pdfError, setPdfError] = useState('');
+
+  useEffect(() => {
+    setToken(extractAndSanitizeReceiptToken({ bookingId }));
+  }, [bookingId]);
 
   const loadReceipt = useCallback(
     async (signal) => {
@@ -49,6 +56,10 @@ export default function OrderReceiptPage() {
         setReceiptData(data);
       } catch (error) {
         if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return;
+        const status = error?.response?.status;
+        if (status === 401 || status === 404) {
+          removeTabReceiptToken(bookingId);
+        }
         setErrorMessage(
           error?.response?.data?.error?.message ||
             'Receipt not found or access token is invalid or expired.',

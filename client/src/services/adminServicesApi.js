@@ -1,4 +1,5 @@
 import apiClient from './apiClient';
+import { invalidateServicesCache } from './servicesApi';
 
 /**
  * Fetch all services for the admin portal with optional search, category, and status filters.
@@ -30,6 +31,7 @@ export async function fetchAdminServiceById(id) {
  */
 export async function createAdminService(serviceData) {
   const response = await apiClient.post('/admin/services', serviceData);
+  invalidateServicesCache();
   return response.data;
 }
 
@@ -38,6 +40,7 @@ export async function createAdminService(serviceData) {
  */
 export async function updateAdminService(id, serviceData) {
   const response = await apiClient.put(`/admin/services/${encodeURIComponent(id)}`, serviceData);
+  invalidateServicesCache();
   return response.data;
 }
 
@@ -48,6 +51,16 @@ export async function toggleAdminServiceStatus(id, isActive) {
   const response = await apiClient.patch(`/admin/services/${encodeURIComponent(id)}/status`, {
     isActive,
   });
+  invalidateServicesCache();
+  return response.data;
+}
+
+/**
+ * Permanently delete an unreferenced service from the catalogue.
+ */
+export async function deleteAdminService(id) {
+  const response = await apiClient.delete(`/admin/services/${encodeURIComponent(id)}`);
+  invalidateServicesCache();
   return response.data;
 }
 
@@ -56,9 +69,9 @@ export async function toggleAdminServiceStatus(id, isActive) {
  */
 export async function reorderAdminServices(payload) {
   const response = await apiClient.patch('/admin/services/reorder', payload);
+  invalidateServicesCache();
   return response.data;
 }
-
 
 /**
  * Upload an image file directly from the administrator's device.

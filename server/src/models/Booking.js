@@ -76,9 +76,16 @@ const bookingSchema = new mongoose.Schema(
     statusUpdatedAt: { type: Date, default: null },
     statusUpdatedBy: { type: String, trim: true, default: '', maxlength: 60 },
 
+    // Privacy / anonymization metadata (never deletes business history)
+    isAnonymized: { type: Boolean, default: false },
+    anonymizedAt: { type: Date, default: null },
+
     // Secure receipt token
     receiptTokenHash: { type: String, required: true, select: false },
     receiptTokenExpiresAt: { type: Date, required: true },
+    receiptTokenVersion: { type: String, trim: true, default: 'v0' },
+    // Persistent idempotency reference (sparse unique so legacy bookings remain unaffected)
+    idempotencyKey: { type: String, trim: true, default: undefined },
     // Duplicate submission protection field (order‑independent key of services)
     duplicateKey: { type: String, index: true, sparse: true },
   },
@@ -88,6 +95,10 @@ const bookingSchema = new mongoose.Schema(
 bookingSchema.index({ email: 1, createdAt: -1 });
 bookingSchema.index({ status: 1, createdAt: -1 });
 bookingSchema.index({ serviceId: 1, createdAt: -1 });
+bookingSchema.index(
+  { idempotencyKey: 1 },
+  { unique: true, sparse: true, name: 'idx_booking_idempotency_key_sparse' },
+);
 
 const Booking = mongoose.model('Booking', bookingSchema);
 export default Booking;

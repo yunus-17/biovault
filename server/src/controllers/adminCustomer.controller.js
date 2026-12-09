@@ -1,6 +1,10 @@
 import crypto from 'crypto';
+import mongoose from 'mongoose';
+import AuditLog from '../models/AuditLog.js';
 import Booking from '../models/Booking.js';
+import EmailOutbox from '../models/EmailOutbox.js';
 import Enquiry from '../models/Enquiry.js';
+import IdempotencyRecord from '../models/IdempotencyRecord.js';
 import { recordAuditEvent } from '../services/audit/auditLogger.js';
 import {
   deliverExport,
@@ -63,6 +67,7 @@ function buildCustomerAggregationPipeline({ search = '', type = 'all', sortBy = 
         activityDate: '$createdAt',
         status: '$status',
         totalAmount: { $ifNull: ['$estimatedTotal', 0] },
+        isAnonymized: { $eq: ['$isAnonymized', true] },
       },
     },
     // 2. Union with Enquiry documents
@@ -80,15 +85,17 @@ function buildCustomerAggregationPipeline({ search = '', type = 'all', sortBy = 
               activityDate: '$createdAt',
               status: '$status',
               totalAmount: { $literal: 0 },
+              isAnonymized: { $eq: ['$isAnonymized', true] },
             },
           },
         ],
       },
     },
-    // 3. Filter valid emails (must be non-empty string)
+    // 3. Filter active customer emails (exclude empty strings & anonymized .invalid profiles)
     {
       $match: {
-        email: { $exists: true, $type: 'string', $ne: '' },
+        email: { $exists: true, $type: 'string', $ne: '', $not: /\.invalid$/i },
+        isAnonymized: { $ne: true },
       },
     },
     // 4. Sort interactions descending so newest information is first in arrays
@@ -419,23 +426,32 @@ export async function getAdminCustomerById(req, res) {
     }
 
     const email = await resolveEmailFromCustomerId(customerId);
-    if (!email) {
+    if (!email || /\.invalid$/i.test(email)) {
       return res.status(404).json({
         success: false,
         message: 'Customer not found.',
       });
     }
 
-    // Fetch all bookings for this customer (strictly omitting receiptTokenHash & duplicateKey)
-    const bookings = await Booking.find({ email })
+    const emailPattern = new RegExp(`^\\s*${escapeRegExp(email)}\\s*$`, 'i');
+
+    // Fetch all non-anonymized bookings for this customer (strictly omitting receiptTokenHash & duplicateKey)
+    const bookings = await Booking.find({ email: emailPattern, isAnonymized: { $ne: true } })
       .select('-receiptTokenHash -duplicateKey')
       .sort({ createdAt: -1 })
       .lean();
 
-    // Fetch all enquiries for this customer
-    const enquiries = await Enquiry.find({ email })
+    // Fetch all non-anonymized enquiries for this customer
+    const enquiries = await Enquiry.find({ email: emailPattern, isAnonymized: { $ne: true } })
       .sort({ createdAt: -1 })
       .lean();
+
+    if (bookings.length === 0 && enquiries.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer not found.',
+      });
+    }
 
     // Derive latest customer attributes across interactions
     const allInteractions = [
@@ -498,3 +514,386 @@ export async function getAdminCustomerById(req, res) {
     });
   }
 }
+
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Factory creating customer deletion handler with injectable persistence hooks
+ * for isolated testing while keeping real Booking/Enquiry safety checks authoritative.
+ */
+export function createAdminCustomerDeleteHandler({
+  resolveEmail = resolveEmailFromCustomerId,
+  countRelated = async (email) => {
+    const pattern = new RegExp(`^\\s*${escapeRegExp(email)}\\s*$`, 'i');
+    const [bookings, enquiries] = await Promise.all([
+      Booking.countDocuments({ email: pattern }),
+      Enquiry.countDocuments({ email: pattern }),
+    ]);
+    return { bookings, enquiries };
+  },
+  removeCustomer = async () => ({ deleted: false }),
+  writeAudit = recordAuditEvent,
+} = {}) {
+  return async function deleteAdminCustomerHandler(req, res) {
+    try {
+      const { customerId } = req.params;
+      if (!customerId || !/^[a-f0-9]{64}$/i.test(customerId)) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_CUSTOMER_ID',
+            message: 'Invalid customer identifier format.',
+          },
+          message: 'Invalid customer identifier format.',
+        });
+      }
+
+      const email = await resolveEmail(customerId);
+      if (!email) {
+        return res.status(404).json({
+          success: false,
+          error: {
+            code: 'CUSTOMER_NOT_FOUND',
+            message: 'Customer record not found.',
+          },
+          message: 'Customer record not found.',
+        });
+      }
+
+      const related = await countRelated(email, customerId);
+      const bookingCount = Number(related?.bookings) || 0;
+      const enquiryCount = Number(related?.enquiries) || 0;
+
+      if (bookingCount > 0 || enquiryCount > 0) {
+        const blockMessage = `Cannot delete this customer because they have ${bookingCount} associated booking(s) and ${enquiryCount} associated enquiry record(s). Historical bookings, enquiries, and audit records are protected and cannot be cascade-deleted.`;
+
+        await writeAudit({
+          request: req,
+          action: 'CUSTOMER_DELETE_BLOCKED',
+          resourceType: 'customer',
+          resourceId: customerId,
+          summary: `Blocked deletion of customer "${email}" due to existing bookings (${bookingCount}) or enquiries (${enquiryCount}).`,
+          metadata: { bookingCount, enquiryCount },
+          success: false,
+        });
+
+        return res.status(409).json({
+          success: false,
+          error: {
+            code: 'CUSTOMER_HAS_RELATED_RECORDS',
+            message: blockMessage,
+          },
+          message: blockMessage,
+          dependencies: {
+            bookings: bookingCount,
+            enquiries: enquiryCount,
+          },
+        });
+      }
+
+      const removed = await removeCustomer(email, customerId);
+      if (!removed?.deleted) {
+        return res.status(404).json({
+          success: false,
+          error: {
+            code: 'CUSTOMER_NOT_FOUND',
+            message: 'Customer record no longer exists.',
+          },
+          message: 'Customer record no longer exists.',
+        });
+      }
+
+      await writeAudit({
+        request: req,
+        action: 'CUSTOMER_DELETED',
+        resourceType: 'customer',
+        resourceId: customerId,
+        summary: `Customer profile "${email}" permanently deleted (0 bookings, 0 enquiries).`,
+        metadata: { email },
+        success: true,
+      });
+
+      return res.status(200).json({
+        success: true,
+        deletedCustomerId: customerId,
+        message: 'Customer record deleted successfully.',
+      });
+    } catch (error) {
+      console.error('Error deleting admin customer:', error);
+      return res.status(500).json({
+        success: false,
+        error: {
+          code: 'CUSTOMER_DELETE_ERROR',
+          message: 'Failed to delete customer record.',
+        },
+        message: 'Failed to delete customer record.',
+      });
+    }
+  };
+}
+
+/**
+ * DELETE /api/admin/customers/:customerId
+ * Permanently delete a customer ONLY when zero related bookings/enquiries exist.
+ */
+export const deleteAdminCustomer = createAdminCustomerDeleteHandler();
+
+function buildAnonymizedReference(customerId) {
+  return `anon-${String(customerId || '').toLowerCase().slice(0, 16)}`;
+}
+
+function buildAnonymizedEmail(customerId) {
+  return `${buildAnonymizedReference(customerId)}@anonymized.invalid`;
+}
+
+async function runWithTransactionIfSupported(work) {
+  const session = await mongoose.startSession();
+  try {
+    return await session.withTransaction(async () => work(session));
+  } catch (err) {
+    // Allow isolated non-replica-set local runs ONLY on code 20 ("Transaction numbers are only allowed on a replica set member or mongos")
+    if (err?.code === 20 || /Transaction numbers are only allowed/i.test(err?.message || '')) {
+      return work(null);
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+}
+
+/**
+ * Factory creating the superadmin customer PII anonymization handler.
+ * Supports dependency injection for deterministic transaction rollback testing.
+ */
+export function createAdminCustomerAnonymizeHandler({
+  resolveEmail = resolveEmailFromCustomerId,
+  runTransaction = runWithTransactionIfSupported,
+  afterDbUpdates = null,
+} = {}) {
+  return async function anonymizeAdminCustomerHandler(req, res) {
+    try {
+      const { customerId } = req.params;
+      if (!customerId || !/^[a-f0-9]{64}$/i.test(customerId)) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            code: 'INVALID_CUSTOMER_ID',
+            message: 'Invalid customer identifier format.',
+          },
+          message: 'Invalid customer identifier format.',
+        });
+      }
+
+      const normalizedCustomerId = customerId.toLowerCase();
+      const anonRef = buildAnonymizedReference(normalizedCustomerId);
+      const anonymizedEmail = buildAnonymizedEmail(normalizedCustomerId);
+
+      // Idempotent guard against repeated anonymization calls (check deterministic .invalid email first without storing original PII)
+      const [alreadyAnonBookingCount, alreadyAnonEnquiryCount] = await Promise.all([
+        Booking.countDocuments({ email: anonymizedEmail, isAnonymized: true }),
+        Enquiry.countDocuments({ email: anonymizedEmail, isAnonymized: true }),
+      ]);
+
+      const resolvedEmail = await resolveEmail(normalizedCustomerId);
+
+      if (
+        (alreadyAnonBookingCount > 0 || alreadyAnonEnquiryCount > 0) &&
+        (!resolvedEmail || /\.invalid$/i.test(resolvedEmail))
+      ) {
+        return res.status(200).json({
+          success: true,
+          alreadyAnonymized: true,
+          anonymizedReference: anonRef,
+          affectedBookings: 0,
+          affectedEnquiries: 0,
+          message: 'Customer personal information is already anonymized.',
+        });
+      }
+
+      if (!resolvedEmail) {
+        return res.status(404).json({
+          success: false,
+          error: {
+            code: 'CUSTOMER_NOT_FOUND',
+            message: 'Customer record not found.',
+          },
+          message: 'Customer record not found.',
+        });
+      }
+
+      if (/\.invalid$/i.test(resolvedEmail)) {
+        return res.status(200).json({
+          success: true,
+          alreadyAnonymized: true,
+          anonymizedReference: anonRef,
+          affectedBookings: 0,
+          affectedEnquiries: 0,
+          message: 'Customer personal information is already anonymized.',
+        });
+      }
+
+      const emailPattern = new RegExp(`^\\s*${escapeRegExp(resolvedEmail)}\\s*$`, 'i');
+      const now = new Date();
+
+      const outcome = await runTransaction(async (session) => {
+        const sessionOpt = session ? { session } : {};
+
+        const matchedBookings = await Booking.find({
+          email: emailPattern,
+          isAnonymized: { $ne: true },
+        })
+          .select('_id bookingId')
+          .session(session || null)
+          .lean();
+
+        const matchedEnquiries = await Enquiry.find({
+          email: emailPattern,
+          isAnonymized: { $ne: true },
+        })
+          .select('_id enquiryReference')
+          .session(session || null)
+          .lean();
+
+        if (matchedBookings.length === 0 && matchedEnquiries.length === 0) {
+          return {
+            alreadyAnonymized: true,
+            affectedBookings: 0,
+            affectedEnquiries: 0,
+          };
+        }
+
+        const bookingIds = matchedBookings.map((b) => b.bookingId).filter(Boolean);
+        const bookingObjectIds = matchedBookings.map((b) => b._id);
+
+        const bookingUpdateRes =
+          matchedBookings.length > 0
+            ? await Booking.updateMany(
+                { _id: { $in: bookingObjectIds }, isAnonymized: { $ne: true } },
+                {
+                  $set: {
+                    customerName: 'Anonymized Customer',
+                    email: anonymizedEmail,
+                    phone: 'REDACTED',
+                    organisation: '',
+                    location: '',
+                    emailConsent: false,
+                    whatsappConsent: false,
+                    isAnonymized: true,
+                    anonymizedAt: now,
+                  },
+                },
+                sessionOpt,
+              )
+            : { modifiedCount: 0 };
+
+        const enquiryUpdateRes =
+          matchedEnquiries.length > 0
+            ? await Enquiry.updateMany(
+                { _id: { $in: matchedEnquiries.map((e) => e._id) }, isAnonymized: { $ne: true } },
+                {
+                  $set: {
+                    fullName: 'Anonymized Customer',
+                    email: anonymizedEmail,
+                    phone: 'REDACTED',
+                    institution: '',
+                    isAnonymized: true,
+                    anonymizedAt: now,
+                  },
+                },
+                sessionOpt,
+              )
+            : { modifiedCount: 0 };
+
+        if (bookingIds.length > 0) {
+          await IdempotencyRecord.updateMany(
+            { bookingId: { $in: bookingIds }, responsePayload: { $ne: null } },
+            {
+              $set: {
+                'responsePayload.customerName': 'Anonymized Customer',
+                'responsePayload.location': null,
+              },
+            },
+            sessionOpt,
+          );
+
+          await EmailOutbox.updateMany(
+            {
+              entityType: 'Booking',
+              entityId: { $in: bookingObjectIds },
+              recipientRole: 'customer',
+              status: { $in: ['pending', 'retry'] },
+            },
+            {
+              $set: {
+                status: 'cancelled',
+                lastErrorCode: 'CUSTOMER_ANONYMIZED',
+                lastErrorMessage: 'Pending customer notification cancelled on PII anonymization.',
+              },
+            },
+            sessionOpt,
+          );
+        }
+
+        if (typeof afterDbUpdates === 'function') {
+          await afterDbUpdates({ session, anonymizedEmail, anonRef });
+        }
+
+        const affectedBookings = bookingUpdateRes.modifiedCount || 0;
+        const affectedEnquiries = enquiryUpdateRes.modifiedCount || 0;
+
+        // AuditLog contains zero original email, phone, name, or institution PII
+        await recordAuditEvent({
+          request: req,
+          action: 'CUSTOMER_ANONYMIZED',
+          resourceType: 'customer',
+          resourceId: normalizedCustomerId,
+          summary: `Superadmin anonymized customer reference "${anonRef}" (${affectedBookings} booking(s), ${affectedEnquiries} enquiry(ies)).`,
+          metadata: {
+            anonymizedReference: anonRef,
+            affectedBookings,
+            affectedEnquiries,
+          },
+          success: true,
+          session,
+          throwOnError: true,
+        });
+
+        return {
+          alreadyAnonymized: false,
+          affectedBookings,
+          affectedEnquiries,
+        };
+      });
+
+      return res.status(200).json({
+        success: true,
+        alreadyAnonymized: Boolean(outcome.alreadyAnonymized),
+        anonymizedReference: anonRef,
+        affectedBookings: outcome.affectedBookings,
+        affectedEnquiries: outcome.affectedEnquiries,
+        message: outcome.alreadyAnonymized
+          ? 'Customer personal information is already anonymized.'
+          : `Customer personal information anonymized across ${outcome.affectedBookings} booking(s) and ${outcome.affectedEnquiries} enquiry(ies).`,
+      });
+    } catch (error) {
+      // Never log or reflect original email/phone PII in error output
+      console.error('Error anonymizing admin customer:', error?.code || error?.name || 'ANONYMIZATION_ERROR');
+      return res.status(500).json({
+        success: false,
+        error: {
+          code: 'CUSTOMER_ANONYMIZATION_FAILED',
+          message: 'Failed to anonymize customer records. No partial changes were committed.',
+        },
+        message: 'Failed to anonymize customer records. No partial changes were committed.',
+      });
+    }
+  };
+}
+
+/**
+ * POST /api/admin/customers/:customerId/anonymize
+ * Superadmin PII anonymization across customer Booking & Enquiry history inside an atomic transaction.
+ */
+export const anonymizeAdminCustomer = createAdminCustomerAnonymizeHandler();

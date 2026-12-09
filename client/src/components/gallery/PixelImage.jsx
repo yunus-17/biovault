@@ -123,7 +123,9 @@ export default function PixelImage({
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setHasError(true)}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className={`w-full h-full object-cover transition-[transform,opacity] duration-500 ease-out group-hover:scale-[1.03] ${
+              reducedMotion || (loaded && inView) ? 'opacity-100' : 'opacity-0'
+            }`}
             style={{ filter: 'none' }}
           />
 

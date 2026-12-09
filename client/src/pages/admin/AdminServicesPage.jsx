@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ServiceModal from '../../components/admin/ServiceModal';
 import {
+  deleteAdminService,
   fetchAdminServices,
   reorderAdminServices,
   toggleAdminServiceStatus,
@@ -35,9 +37,11 @@ export default function AdminServicesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState(null);
 
-  // Status toggle & reorder in-flight tracking
+  // Status toggle, delete & reorder in-flight tracking
   const [togglingId, setTogglingId] = useState(null);
   const [reorderingId, setReorderingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const loadServices = async () => {
     setLoading(true);
@@ -399,10 +403,11 @@ export default function AdminServicesPage() {
                               type="button"
                               disabled={isFirst || isReordering}
                               onClick={() => handleMove(service, 'up')}
+                              aria-label={`Move ${service.name} up`}
                               className="p-1 text-[#AE9ABB] hover:text-[#F5F2F8] disabled:opacity-20 transition-colors"
                               title="Move up"
                             >
-                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 15l7-7 7 7" />
                               </svg>
                             </button>
@@ -410,10 +415,11 @@ export default function AdminServicesPage() {
                               type="button"
                               disabled={isLast || isReordering}
                               onClick={() => handleMove(service, 'down')}
+                              aria-label={`Move ${service.name} down`}
                               className="p-1 text-[#AE9ABB] hover:text-[#F5F2F8] disabled:opacity-20 transition-colors"
                               title="Move down"
                             >
-                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
                               </svg>
                             </button>
@@ -469,13 +475,22 @@ export default function AdminServicesPage() {
 
                       {/* Actions */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(service)}
-                          className="px-3 py-1.5 rounded-lg border border-[#5A3798]/50 bg-[#5A3798]/15 hover:bg-[#5A3798]/30 text-[#F5F2F8] text-xs font-medium transition-colors"
-                        >
-                          Edit
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(service)}
+                            className="px-3 py-1.5 rounded-lg border border-[#5A3798]/50 bg-[#5A3798]/15 hover:bg-[#5A3798]/30 text-[#F5F2F8] text-xs font-medium transition-colors"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(service)}
+                            className="px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-medium transition-colors"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -492,6 +507,48 @@ export default function AdminServicesPage() {
         onClose={() => setModalOpen(false)}
         serviceToEdit={selectedService}
         onServiceSaved={handleServiceSaved}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Service"
+        message={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.name}"? Services referenced by existing bookings cannot be deleted and must be deactivated instead.`
+            : ''
+        }
+        confirmLabel="Delete Service"
+        variant="danger"
+        loading={deleting}
+        onCancel={() => !deleting && setDeleteTarget(null)}
+        onConfirm={async () => {
+          if (!deleteTarget || deleting) return;
+          setDeleting(true);
+          setFeedbackBanner({ type: '', text: '' });
+          try {
+            await deleteAdminService(deleteTarget._id);
+            setServices((prev) => prev.filter((s) => s._id !== deleteTarget._id));
+            setFeedbackBanner({
+              type: 'success',
+              text: `Service "${deleteTarget.name}" deleted successfully.`,
+            });
+            setDeleteTarget(null);
+            fetchAdminServices({ search: searchTerm, category: activeCategory, status: activeStatus })
+              .then((d) => d?.counts && setCounts(d.counts))
+              .catch(() => {});
+          } catch (err) {
+            setFeedbackBanner({
+              type: 'error',
+              text:
+                err?.response?.data?.error?.message ||
+                'Failed to delete service. If it has bookings, deactivate it instead.',
+            });
+            setDeleteTarget(null);
+          } finally {
+            setDeleting(false);
+          }
+        }}
       />
     </div>
   );

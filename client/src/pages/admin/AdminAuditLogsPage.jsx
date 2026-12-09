@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { fetchAdminAuditLogs } from '../../services/adminAuditApi';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import { useAdminAuth } from '../../context/AdminAuthContext';
+import {
+  bulkDeleteAdminAuditLogs,
+  deleteAdminAuditLog,
+  fetchAdminAuditLogs,
+} from '../../services/adminAuditApi';
+
+const PROTECTED_META_AUDIT_ACTIONS = new Set(['AUDIT_LOG_DELETED', 'AUDIT_LOGS_BULK_DELETED']);
 
 function formatTimestamp(value) {
   if (!value) return '—';
@@ -12,6 +20,10 @@ function formatTimestamp(value) {
 }
 
 export default function AdminAuditLogsPage() {
+  const { admin } = useAdminAuth();
+  const isSuperAdmin = admin?.role === 'superadmin';
+  const isDeletingRef = useRef(false);
+
   const [logs, setLogs] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -33,6 +45,11 @@ export default function AdminAuditLogsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedLog, setSelectedLog] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [confirmSingleTarget, setConfirmSingleTarget] = useState(null);
+  const [confirmBulkOpen, setConfirmBulkOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   const loadLogs = useCallback(async () => {
     try {
@@ -50,6 +67,7 @@ export default function AdminAuditLogsPage() {
       if (data.pagination) setPagination(data.pagination);
       if (data.counts) setCounts(data.counts);
       if (data.filters) setFilterOptions(data.filters);
+      setSelectedIds(new Set());
     } catch (err) {
       setError(err?.response?.data?.error?.message || 'Failed to load audit logs.');
     } finally {
@@ -60,6 +78,95 @@ export default function AdminAuditLogsPage() {
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  const deletableVisibleIds = useMemo(
+    () => logs.filter((entry) => !PROTECTED_META_AUDIT_ACTIONS.has(entry.action)).map((entry) => entry._id),
+    [logs],
+  );
+
+  const allDeletableVisibleSelected =
+    deletableVisibleIds.length > 0 && deletableVisibleIds.every((id) => selectedIds.has(id));
+
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allDeletableVisibleSelected) {
+        deletableVisibleIds.forEach((id) => next.delete(id));
+      } else {
+        deletableVisibleIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmSingleDelete = async () => {
+    if (!confirmSingleTarget || deleting || isDeletingRef.current) return;
+    isDeletingRef.current = true;
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      const result = await deleteAdminAuditLog(confirmSingleTarget._id);
+      setConfirmSingleTarget(null);
+      setFeedback({
+        type: 'success',
+        message: result?.message || 'Deleted 1 audit log record.',
+      });
+      if (logs.length === 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await loadLogs();
+      }
+    } catch (err) {
+      setConfirmSingleTarget(null);
+      setFeedback({
+        type: 'error',
+        message: err?.response?.data?.error?.message || 'Failed to delete audit log record.',
+      });
+    } finally {
+      isDeletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0 || deleting || isDeletingRef.current) return;
+    isDeletingRef.current = true;
+    setDeleting(true);
+    setFeedback(null);
+    try {
+      const result = await bulkDeleteAdminAuditLogs(ids);
+      setConfirmBulkOpen(false);
+      setSelectedIds(new Set());
+      setFeedback({
+        type: 'success',
+        message: result?.message || `Deleted ${result?.deletedCount ?? ids.length} selected audit log record(s).`,
+      });
+      if (ids.length >= logs.length && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await loadLogs();
+      }
+    } catch (err) {
+      setConfirmBulkOpen(false);
+      setFeedback({
+        type: 'error',
+        message: err?.response?.data?.error?.message || 'Failed to delete selected audit logs.',
+      });
+    } finally {
+      isDeletingRef.current = false;
+      setDeleting(false);
+    }
+  };
 
   const handleResetFilters = () => {
     setSearch('');
@@ -81,13 +188,38 @@ export default function AdminAuditLogsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadLogs}
-          className="self-start sm:self-auto px-4 py-2 rounded-lg border border-[#352440] bg-[#120B18] hover:bg-[#1f132b] text-xs font-medium text-[#F5F2F8] transition-colors"
-        >
-          Refresh Logs
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {isSuperAdmin && selectedIds.size > 0 && (
+            <>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setSelectedIds(new Set())}
+                className="px-3 py-2 rounded-lg border border-[#352440] bg-[#0B0710] hover:bg-[#1a0f26] text-xs font-medium text-[#AE9ABB] transition-colors disabled:opacity-50"
+              >
+                Clear ({selectedIds.size})
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  setFeedback(null);
+                  setConfirmBulkOpen(true);
+                }}
+                className="px-4 py-2 rounded-lg border border-rose-500/50 bg-rose-600/20 hover:bg-rose-600/35 text-xs font-semibold text-rose-200 transition-colors disabled:opacity-50"
+              >
+                Delete Selected ({selectedIds.size})
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={loadLogs}
+            className="px-4 py-2 rounded-lg border border-[#352440] bg-[#120B18] hover:bg-[#1f132b] text-xs font-medium text-[#F5F2F8] transition-colors"
+          >
+            Refresh Logs
+          </button>
+        </div>
       </div>
 
       {/* Summary Strip */}
@@ -173,6 +305,27 @@ export default function AdminAuditLogsPage() {
         </button>
       </div>
 
+      {feedback && (
+        <div
+          role={feedback.type === 'error' ? 'alert' : 'status'}
+          className={`flex items-start justify-between gap-3 p-4 rounded-xl border text-xs ${
+            feedback.type === 'error'
+              ? 'border-red-500/40 bg-red-500/10 text-red-200'
+              : 'border-[#768340]/50 bg-[#768340]/15 text-[#b4c468]'
+          }`}
+        >
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Dismiss notification"
+            className="opacity-70 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="p-4 rounded-xl border border-red-500/40 bg-red-500/10 text-red-200 text-sm">
           {error}
@@ -185,6 +338,18 @@ export default function AdminAuditLogsPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-[#352440] text-[11px] uppercase tracking-wider text-[#AE9ABB]/80 bg-[#0B0710]/60">
+                {isSuperAdmin && (
+                  <th className="py-3 px-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allDeletableVisibleSelected}
+                      disabled={deletableVisibleIds.length === 0 || deleting}
+                      onChange={toggleSelectAllVisible}
+                      aria-label="Select all deletable audit logs on this page"
+                      className="rounded border-[#352440] bg-[#0B0710] accent-rose-500"
+                    />
+                  </th>
+                )}
                 <th className="py-3 px-4">Timestamp</th>
                 <th className="py-3 px-4">Actor</th>
                 <th className="py-3 px-4">Action</th>
@@ -197,19 +362,35 @@ export default function AdminAuditLogsPage() {
             <tbody className="divide-y divide-[#352440]/50 text-sm">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#AE9ABB]">
+                  <td colSpan={isSuperAdmin ? 8 : 7} className="py-10 text-center text-[#AE9ABB]">
                     Loading audit logs...
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#AE9ABB]">
+                  <td colSpan={isSuperAdmin ? 8 : 7} className="py-10 text-center text-[#AE9ABB]">
                     No audit events match the current filters.
                   </td>
                 </tr>
               ) : (
-                logs.map((entry) => (
+                logs.map((entry) => {
+                  const isProtected = PROTECTED_META_AUDIT_ACTIONS.has(entry.action);
+                  const isSelected = selectedIds.has(entry._id);
+                  return (
                   <tr key={entry._id} className="hover:bg-[#1a0f26]/60 transition-colors">
+                    {isSuperAdmin && (
+                      <td className="py-3 px-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={isProtected || deleting}
+                          onChange={() => toggleSelectOne(entry._id)}
+                          aria-label={`Select audit log ${entry.action}`}
+                          title={isProtected ? 'Deletion audit records are protected' : 'Select entry for cleanup'}
+                          className="rounded border-[#352440] bg-[#0B0710] accent-rose-500 disabled:opacity-30"
+                        />
+                      </td>
+                    )}
                     <td className="py-3 px-4 whitespace-nowrap text-xs text-[#AE9ABB]">
                       {formatTimestamp(entry.createdAt)}
                     </td>
@@ -242,16 +423,33 @@ export default function AdminAuditLogsPage() {
                       </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedLog(entry)}
-                        className="text-xs text-[#AE9ABB] hover:text-[#F5F2F8] underline"
-                      >
-                        Inspect
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedLog(entry)}
+                          className="text-xs text-[#AE9ABB] hover:text-[#F5F2F8] underline"
+                        >
+                          Inspect
+                        </button>
+                        {isSuperAdmin && !isProtected && (
+                          <button
+                            type="button"
+                            disabled={deleting}
+                            onClick={() => {
+                              setFeedback(null);
+                              setConfirmSingleTarget(entry);
+                            }}
+                            aria-label={`Delete audit log ${entry.action}`}
+                            className="text-xs text-rose-300 hover:text-rose-200 underline disabled:opacity-40"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -328,6 +526,34 @@ export default function AdminAuditLogsPage() {
           </div>
         </div>
       )}
+
+      {/* Single Audit Log Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmSingleTarget)}
+        title="Delete Audit Log Record"
+        variant="danger"
+        confirmLabel="Delete 1 Record"
+        loading={deleting}
+        onConfirm={handleConfirmSingleDelete}
+        onCancel={() => !deleting && setConfirmSingleTarget(null)}
+        message={
+          confirmSingleTarget
+            ? `You are about to permanently delete 1 audit log record (${confirmSingleTarget.action} by ${confirmSingleTarget.adminUsername} on ${formatTimestamp(confirmSingleTarget.createdAt)}). This cleanup will be recorded in the audit trail.`
+            : ''
+        }
+      />
+
+      {/* Bulk Audit Logs Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={confirmBulkOpen}
+        title="Delete Selected Audit Logs"
+        variant="danger"
+        confirmLabel={`Delete ${selectedIds.size} Record${selectedIds.size === 1 ? '' : 's'}`}
+        loading={deleting}
+        onConfirm={handleConfirmBulkDelete}
+        onCancel={() => !deleting && setConfirmBulkOpen(false)}
+        message={`You are about to permanently delete ${selectedIds.size} selected audit log record(s). Unselected records will be preserved, and this cleanup activity will be recorded in the audit trail.`}
+      />
     </div>
   );
 }

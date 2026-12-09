@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createAdminService,
+  deleteAdminService,
   getAdminServiceById,
   listAdminServices,
   reorderAdminServices,
@@ -27,5 +28,6 @@ adminServiceRouter.get('/:id', getAdminServiceById);
 adminServiceRouter.put('/:id', updateAdminService);
 adminServiceRouter.patch('/:id', updateAdminService);
 adminServiceRouter.patch('/:id/status', toggleAdminServiceStatus);
+adminServiceRouter.delete('/:id', deleteAdminService);
 
 export default adminServiceRouter;

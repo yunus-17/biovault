@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import GalleryModal from '../../components/admin/GalleryModal';
 import {
+  deleteAdminGalleryItem,
   fetchAdminGalleryItems,
   reorderAdminGalleryItems,
   toggleAdminGalleryStatus,
@@ -30,9 +31,11 @@ export default function AdminGalleryPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
 
-  // Confirm deactivation state
+  // Confirm deactivation / deletion state
   const [confirmTarget, setConfirmTarget] = useState(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [reorderingId, setReorderingId] = useState(null);
 
   useEffect(() => {
@@ -99,6 +102,22 @@ export default function AdminGalleryPage() {
       setConfirmTarget(item);
     } else {
       executeStatusToggle(item, true);
+    }
+  };
+
+  const executeDelete = async (item) => {
+    setDeletingId(item._id);
+    setErrorMessage('');
+    try {
+      await deleteAdminGalleryItem(item._id);
+      await loadGallery();
+    } catch (err) {
+      setErrorMessage(
+        err?.response?.data?.error?.message || 'Failed to delete gallery item.',
+      );
+    } finally {
+      setDeletingId(null);
+      setConfirmDeleteTarget(null);
     }
   };
 
@@ -310,6 +329,13 @@ export default function AdminGalleryPage() {
                   <img
                     src={item.imageUrl}
                     alt={item.imageAlt || item.title}
+                    width="640"
+                    height="384"
+                    loading="lazy"
+                    decoding="async"
+                    onError={(e) => {
+                      e.currentTarget.style.opacity = '0.25';
+                    }}
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
@@ -319,6 +345,14 @@ export default function AdminGalleryPage() {
                     <span className="px-2.5 py-0.5 rounded-full bg-[#5A3798]/85 backdrop-blur-sm text-[11px] font-semibold text-[#F5F2F8]">
                       {item.category}
                     </span>
+                    {Boolean(item.videoUrl) && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 backdrop-blur-sm border border-[#AE9ABB]/40 text-[11px] font-medium text-[#F5F2F8]">
+                        <svg className="w-3 h-3 text-[#9bb056]" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M8 5v14l11-7z" />
+                        </svg>
+                        Video
+                      </span>
+                    )}
                   </div>
                   <div className="absolute top-2.5 right-2.5">
                     <span
@@ -354,26 +388,28 @@ export default function AdminGalleryPage() {
                         type="button"
                         disabled={!canReorder || idx === 0 || reorderingId === item._id}
                         onClick={() => handleReorder(item._id, 'up')}
+                        aria-label={`Move ${item.title} up`}
                         className="p-1.5 rounded-lg border border-[#352440] bg-[#120B18] text-[#AE9ABB] hover:text-[#F5F2F8] disabled:opacity-30 disabled:pointer-events-none"
                         title={canReorder ? 'Move up' : 'Clear filters to reorder'}
                       >
-                        ▲
+                        <span aria-hidden="true">▲</span>
                       </button>
                       <button
                         type="button"
                         disabled={!canReorder || idx === items.length - 1 || reorderingId === item._id}
                         onClick={() => handleReorder(item._id, 'down')}
+                        aria-label={`Move ${item.title} down`}
                         className="p-1.5 rounded-lg border border-[#352440] bg-[#120B18] text-[#AE9ABB] hover:text-[#F5F2F8] disabled:opacity-30 disabled:pointer-events-none"
                         title={canReorder ? 'Move down' : 'Clear filters to reorder'}
                       >
-                        ▼
+                        <span aria-hidden="true">▼</span>
                       </button>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={togglingId === item._id}
+                        disabled={togglingId === item._id || deletingId === item._id}
                         onClick={() => handleToggleClick(item)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors disabled:opacity-50 ${
                           item.isActive
@@ -385,10 +421,19 @@ export default function AdminGalleryPage() {
                       </button>
                       <button
                         type="button"
+                        disabled={deletingId === item._id}
                         onClick={() => handleOpenEdit(item)}
-                        className="px-3 py-1.5 rounded-lg border border-[#5A3798]/60 bg-[#5A3798]/20 hover:bg-[#5A3798]/40 text-[#F5F2F8] text-xs font-medium transition-all"
+                        className="px-3 py-1.5 rounded-lg border border-[#5A3798]/60 bg-[#5A3798]/20 hover:bg-[#5A3798]/40 text-[#F5F2F8] text-xs font-medium transition-all disabled:opacity-50"
                       >
                         Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === item._id}
+                        onClick={() => setConfirmDeleteTarget(item)}
+                        className="px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-medium transition-all disabled:opacity-50"
+                      >
+                        Delete
                       </button>
                     </div>
                   </div>
@@ -421,6 +466,22 @@ export default function AdminGalleryPage() {
         loading={Boolean(confirmTarget && togglingId === confirmTarget._id)}
         onConfirm={() => confirmTarget && executeStatusToggle(confirmTarget, false)}
         onCancel={() => setConfirmTarget(null)}
+      />
+
+      {/* Confirmation Dialog before permanently deleting a gallery item */}
+      <ConfirmDialog
+        isOpen={Boolean(confirmDeleteTarget)}
+        title="Delete Gallery Item"
+        message={
+          confirmDeleteTarget
+            ? `Permanently deleting "${confirmDeleteTarget.title}" will remove its database record and clean up its stored media${confirmDeleteTarget.videoUrl ? ' (including its uploaded video)' : ''}. This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Permanently"
+        variant="danger"
+        loading={Boolean(confirmDeleteTarget && deletingId === confirmDeleteTarget._id)}
+        onConfirm={() => confirmDeleteTarget && executeDelete(confirmDeleteTarget)}
+        onCancel={() => setConfirmDeleteTarget(null)}
       />
     </div>
   );

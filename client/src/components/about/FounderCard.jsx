@@ -12,6 +12,7 @@ export default function FounderCard({
   designation,
   draftBio,
   initials,
+  webpSrc,
   imageSrc,
   staggerMs = 0,
   prefersReducedMotion = false,
@@ -25,6 +26,7 @@ export default function FounderCard({
     prefersReducedMotion ? 'revealed' : 'idle',
   );
   const [replayCount, setReplayCount] = useState(0);
+  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -135,13 +137,20 @@ export default function FounderCard({
                 : 'opacity-0 scale-[0.98] pointer-events-none'
             }`}
           >
-            {imageSrc ? (
-              <img
-                src={imageSrc}
-                alt={`${name}, ${designation} at BIOVAULT`}
-                className="h-full w-full object-cover object-top"
-                loading="lazy"
-              />
+            {imageSrc && !imgError ? (
+              <picture className="block h-full w-full">
+                {webpSrc ? <source srcSet={webpSrc} type="image/webp" /> : null}
+                <img
+                  src={imageSrc}
+                  alt={`${name}, ${designation} at BIOVAULT`}
+                  width="960"
+                  height="1440"
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setImgError(true)}
+                  className="h-full w-full object-cover object-top"
+                />
+              </picture>
             ) : (
               <div
                 className="flex h-full w-full flex-col items-center justify-center p-6 text-center"

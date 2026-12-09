@@ -13,6 +13,7 @@ export function errorHandler(error, _request, response, _next) {
 
   response.status(status).json({
     error: {
+      ...(error.code && status < 500 ? { code: error.code } : {}),
       message: status >= 500 ? 'An unexpected server error occurred.' : error.message,
     },
   });

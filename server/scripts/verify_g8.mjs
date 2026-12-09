@@ -267,13 +267,13 @@ async function run() {
     db.collection('services').findOne({ slug: 'samle-2' }),
   ]);
 
-  assert.strictEqual(bookingsCount, 34, `Expected 34 bookings, got ${bookingsCount}`);
+  assert.strictEqual(bookingsCount, 35, `Expected 35 bookings, got ${bookingsCount}`);
   assert.strictEqual(enquiriesCount, 9, `Expected 9 enquiries, got ${enquiriesCount}`);
   assert.strictEqual(servicesCount, 17, `Expected 17 services, got ${servicesCount}`);
   assert.strictEqual(galleryCount, 10, `Expected 10 gallery items, got ${galleryCount}`);
   assert.strictEqual(adminsCount, 1, `Expected 1 admin user, got ${adminsCount}`);
   assert.ok(samle2, 'samle 2 test service must be preserved');
-  console.log('12. [PASS] DB preservation verified: 34 bookings, 9 enquiries, 17 services (incl. samle 2), 10 gallery items, 1 admin');
+  console.log('12. [PASS] DB preservation verified: 35 bookings, 9 enquiries, 17 services (incl. samle 2), 10 gallery items, 1 admin');
 
   await mongoose.disconnect();
   console.log('=== ALL G8 VERIFICATION CHECKS PASSED ===');

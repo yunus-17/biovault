@@ -225,6 +225,9 @@ export default function OrbitImages({
               <img
                 src={item.imageUrl}
                 alt={item.imageAlt || item.title}
+                width={geometry.thumbSize}
+                height={geometry.thumbSize}
+                decoding="async"
                 draggable={false}
                 onError={() => handleImageError(item._id)}
               />

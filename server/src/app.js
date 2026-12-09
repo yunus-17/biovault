@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import apiRouter from './routes/index.js';
+import healthRouter from './routes/health.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,13 +43,35 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'x-receipt-token', 'x-csrf-token', 'X-Requested-With'],
+    allowedHeaders: [
+      'Content-Type',
+      'Accept',
+      'Authorization',
+      'x-receipt-token',
+      'x-csrf-token',
+      'X-Requested-With',
+      'Idempotency-Key',
+      'X-Idempotency-Key',
+      'X-Init-Request-Id',
+      'X-Recovery-Token',
+    ],
   }),
 );
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 
-// Express session setup with MongoDB store
+// Public root discovery & health monitoring (immune to session store / MongoDB connection state)
+app.get('/', (_request, response) => {
+  response.status(200).json({
+    service: 'biovault-api',
+    message: 'BIOVAULT API is running.',
+    healthCheck: '/api/health',
+  });
+});
+
+app.use('/api/health', healthRouter);
+
+// Express session setup with MongoDB store (for stateful & protected routes)
 const sessionStore = MongoStore.create({
   mongoUrl: env.mongodbUri,
   collectionName: 'admin_sessions',
@@ -77,17 +100,9 @@ app.use(
   }),
 );
 
-// Serve uploaded service imagery statically
+// Serve uploaded legacy imagery statically with cache headers
 const uploadsDir = path.resolve(__dirname, '../uploads');
-app.use('/uploads', express.static(uploadsDir));
-
-app.get('/', (_request, response) => {
-  response.status(200).json({
-    service: 'biovault-api',
-    message: 'BIOVAULT API is running.',
-    healthCheck: '/api/health',
-  });
-});
+app.use('/uploads', express.static(uploadsDir, { maxAge: '1d' }));
 
 app.use('/api', apiRouter);
 app.use(notFoundHandler);

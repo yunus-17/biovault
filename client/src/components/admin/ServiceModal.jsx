@@ -42,6 +42,10 @@ export default function ServiceModal({
     turnaroundIsEstimate: true,
     image: '',
     imageAlt: '',
+    storageProvider: '',
+    storageKey: '',
+    imageMimeType: '',
+    imageFileSize: 0,
     isActive: true,
     sortOrder: '',
   });
@@ -50,8 +54,10 @@ export default function ServiceModal({
   const [errorBanner, setErrorBanner] = useState('');
   const [successBanner, setSuccessBanner] = useState('');
 
-  // Device File Upload State
+  // Device File Upload State (deferred upload until submit to avoid orphaned storage objects)
   const fileInputRef = useRef(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState('');
@@ -86,6 +92,10 @@ export default function ServiceModal({
         turnaroundIsEstimate: serviceToEdit.turnaroundIsEstimate !== false,
         image: serviceToEdit.image || (serviceToEdit.images?.[0] || ''),
         imageAlt: serviceToEdit.imageAlt || '',
+        storageProvider: serviceToEdit.storageProvider || '',
+        storageKey: serviceToEdit.storageKey || '',
+        imageMimeType: serviceToEdit.imageMimeType || '',
+        imageFileSize: serviceToEdit.imageFileSize || 0,
         isActive: serviceToEdit.isActive !== false,
         sortOrder: serviceToEdit.sortOrder !== undefined ? String(serviceToEdit.sortOrder) : '',
       });
@@ -110,24 +120,41 @@ export default function ServiceModal({
         turnaroundIsEstimate: true,
         image: '',
         imageAlt: '',
+        storageProvider: '',
+        storageKey: '',
+        imageMimeType: '',
+        imageFileSize: 0,
         isActive: true,
         sortOrder: '',
       });
     }
+    setSelectedFile(null);
+    setLocalPreviewUrl('');
+    setUploadedFileName('');
+    setUploadProgress(0);
+    setUploadError('');
     setErrorBanner('');
     setSuccessBanner('');
     setActiveTab('basic');
   }, [serviceToEdit, isOpen]);
 
   useEffect(() => {
+    return () => {
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
+
+  useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape' && isOpen && !saving) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, saving, onClose]);
 
   if (!isOpen) return null;
 
@@ -145,55 +172,54 @@ export default function ServiceModal({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleFileChange = async (e) => {
+  const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setUploadError('');
-    // Client-side validation: 5 MB limit
     if (file.size > 5 * 1024 * 1024) {
       setUploadError('Image size exceeds the 5 MB limit. Please select a smaller file.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     const validTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'];
-    if (!validTypes.includes(file.type.toLowerCase())) {
+    if (!validTypes.includes((file.type || '').toLowerCase())) {
       setUploadError('Invalid format. Only JPEG, PNG, and WebP images are allowed.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    setUploading(true);
-    setUploadProgress(0);
-    try {
-      const data = await uploadServiceImageFile(file, (percent) => {
-        setUploadProgress(percent);
-      });
-
-      if (data?.imageUrl) {
-        setFormData((prev) => ({
-          ...prev,
-          image: data.imageUrl,
-          imageAlt: prev.imageAlt || `${prev.name || 'Service'} illustration`,
-        }));
-        setUploadedFileName(data.originalName || file.name);
-      }
-    } catch (err) {
-      setUploadError(
-        err?.response?.data?.error?.message ||
-          'Failed to upload image. Please check file format and try again.',
-      );
-    } finally {
-      setUploading(false);
-      // Reset input value so same file can be re-selected if desired
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+    }
+    setSelectedFile(file);
+    setLocalPreviewUrl(URL.createObjectURL(file));
+    setUploadedFileName(file.name);
+    if (!formData.imageAlt) {
+      setFormData((prev) => ({
+        ...prev,
+        imageAlt: prev.imageAlt || `${prev.name || 'Service'} illustration`,
+      }));
     }
   };
 
   const handleRemoveImage = () => {
-    setFormData((prev) => ({ ...prev, image: '' }));
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+    }
+    setSelectedFile(null);
+    setLocalPreviewUrl('');
+    setFormData((prev) => ({
+      ...prev,
+      image: '',
+      storageProvider: '',
+      storageKey: '',
+      imageMimeType: '',
+      imageFileSize: 0,
+    }));
     setUploadedFileName('');
+    setUploadProgress(0);
     setUploadError('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -202,8 +228,11 @@ export default function ServiceModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving || uploading) return;
+
     setErrorBanner('');
     setSuccessBanner('');
+    setUploadError('');
 
     // Validation
     if (!formData.name.trim()) {
@@ -240,6 +269,29 @@ export default function ServiceModal({
 
     setSaving(true);
     try {
+      let mediaPayload = {
+        image: formData.image.trim(),
+        storageProvider: formData.storageProvider || '',
+        storageKey: formData.storageKey || '',
+        imageMimeType: formData.imageMimeType || '',
+        imageFileSize: Number(formData.imageFileSize) || 0,
+      };
+
+      if (selectedFile) {
+        setUploading(true);
+        setUploadProgress(5);
+        const uploaded = await uploadServiceImageFile(selectedFile, (percent) => {
+          setUploadProgress(percent);
+        });
+        mediaPayload = {
+          image: uploaded.imageUrl,
+          storageProvider: uploaded.storageProvider || '',
+          storageKey: uploaded.storageKey || '',
+          imageMimeType: uploaded.mimeType || '',
+          imageFileSize: Number(uploaded.size) || 0,
+        };
+      }
+
       const payload = {
         name: formData.name.trim(),
         slug: slugify(formData.slug),
@@ -260,7 +312,7 @@ export default function ServiceModal({
         turnaroundDays: formData.turnaroundDays ? parseInt(formData.turnaroundDays, 10) : null,
         turnaroundLabel: formData.turnaroundLabel.trim(),
         turnaroundIsEstimate: Boolean(formData.turnaroundIsEstimate),
-        image: formData.image.trim(),
+        ...mediaPayload,
         imageAlt: formData.imageAlt.trim(),
         isActive: Boolean(formData.isActive),
         sortOrder: formData.sortOrder !== '' ? Number(formData.sortOrder) : undefined,
@@ -284,17 +336,30 @@ export default function ServiceModal({
         onClose();
       }, 700);
     } catch (err) {
-      setErrorBanner(
+      const msg =
         err?.response?.data?.error?.message ||
-          'Failed to save service. Please review the inputs and try again.',
-      );
+        'Failed to save service. Please review the inputs and try again.';
+      setErrorBanner(msg);
+      if (selectedFile) {
+        setUploadError(msg);
+        setUploadProgress(0);
+      }
     } finally {
+      setUploading(false);
       setSaving(false);
     }
   };
 
+  const activePreviewUrl = localPreviewUrl || formData.image;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto bg-black/85 backdrop-blur-sm animate-fadeIn">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="service-modal-title"
+      onClick={() => !saving && onClose()}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto bg-black/85 backdrop-blur-sm animate-fadeIn"
+    >
       <div
         className="relative w-full max-w-4xl bg-[#0f0915] border border-[#352440] rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -302,7 +367,10 @@ export default function ServiceModal({
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#352440] bg-[#160d20] flex items-center justify-between sticky top-0 z-10">
           <div>
-            <h2 className="font-serif text-xl sm:text-2xl text-[#F5F2F8] tracking-wide">
+            <h2
+              id="service-modal-title"
+              className="font-serif text-xl sm:text-2xl text-[#F5F2F8] tracking-wide"
+            >
               {isEditing ? 'Edit Service' : 'Create New Service'}
             </h2>
             <p className="text-xs text-[#AE9ABB] mt-0.5">
@@ -626,25 +694,25 @@ export default function ServiceModal({
             <div className="space-y-5">
               {/* Device Upload Section */}
               <div className="p-4 rounded-xl bg-[#160d20] border border-[#352440] space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="font-semibold text-xs text-[#F5F2F8] block">
                       Upload from Device
                     </span>
                     <p className="text-[11px] text-[#AE9ABB]">
-                      Upload directly from your computer (JPEG, PNG, WebP — max 5 MB).
+                      Upload directly from your device (JPEG, PNG, WebP — max 5 MB). Optimized automatically on save.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                    className="px-3.5 py-1.5 rounded-lg bg-[#5A3798] hover:bg-[#7245be] text-xs font-semibold text-[#F5F2F8] transition-colors disabled:opacity-40 flex items-center gap-1.5 shrink-0"
+                    disabled={saving || uploading}
+                    className="w-full sm:w-auto px-3.5 py-2 sm:py-1.5 rounded-lg bg-[#5A3798] hover:bg-[#7245be] text-xs font-semibold text-[#F5F2F8] transition-colors disabled:opacity-40 flex items-center justify-center gap-1.5 shrink-0"
                   >
                     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                     </svg>
-                    <span>{uploading ? 'Uploading...' : 'Choose File'}</span>
+                    <span>{uploading ? 'Uploading...' : selectedFile ? 'Change Image' : 'Choose File'}</span>
                   </button>
                   <input
                     ref={fileInputRef}
@@ -659,7 +727,7 @@ export default function ServiceModal({
                 {uploading && (
                   <div className="space-y-1.5 pt-1">
                     <div className="flex justify-between text-[10px] text-[#AE9ABB]">
-                      <span>Uploading to server...</span>
+                      <span>Optimizing &amp; uploading to storage...</span>
                       <span>{uploadProgress}%</span>
                     </div>
                     <div className="w-full h-1.5 bg-[#352440] rounded-full overflow-hidden">
@@ -685,19 +753,32 @@ export default function ServiceModal({
                 <input
                   type="text"
                   value={formData.image}
-                  onChange={(e) => handleInputChange('image', e.target.value)}
-                  placeholder="e.g. /uploads/services/... or /images/services/... or https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#120B18] border border-[#352440] text-[#F5F2F8] placeholder-[#AE9ABB]/40 focus:outline-none focus:border-[#5A3798] transition-colors font-mono text-[11px]"
+                  disabled={Boolean(selectedFile) || saving}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      image: nextVal,
+                      storageKey: '',
+                      storageProvider: nextVal.startsWith('/uploads/')
+                        ? 'local'
+                        : /^https?:\/\//i.test(nextVal)
+                          ? 'external_url'
+                          : '',
+                    }));
+                  }}
+                  placeholder="e.g. https://... or /images/services/..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#120B18] border border-[#352440] text-[#F5F2F8] placeholder-[#AE9ABB]/40 focus:outline-none focus:border-[#5A3798] transition-colors font-mono text-[11px] disabled:opacity-50"
                 />
                 <p className="text-[10px] text-[#AE9ABB]/60 mt-1">
-                  Supports uploaded server paths, local catalog references, or external CDN URLs.
+                  Supports Supabase cloud URLs, local catalog references, or external CDN URLs.
                 </p>
               </div>
 
               {/* Image Alt Text */}
               <div>
                 <label className="block text-[#AE9ABB] font-medium mb-1">
-                  Image Alt Text (Accessibility & SEO)
+                  Image Alt Text (Accessibility &amp; SEO)
                 </label>
                 <input
                   type="text"
@@ -709,22 +790,24 @@ export default function ServiceModal({
               </div>
 
               {/* Active Image Preview Card */}
-              {formData.image && (
+              {activePreviewUrl && (
                 <div className="p-4 rounded-xl bg-[#120B18] border border-[#352440] space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-[#F5F2F8]">Current Image Preview</span>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={saving}
                         onClick={() => fileInputRef.current?.click()}
-                        className="px-2.5 py-1 rounded text-[11px] font-medium text-[#AE9ABB] hover:text-[#F5F2F8] hover:bg-[#1f132b] transition-colors"
+                        className="px-2.5 py-1 rounded text-[11px] font-medium text-[#AE9ABB] hover:text-[#F5F2F8] hover:bg-[#1f132b] transition-colors disabled:opacity-40"
                       >
                         Replace
                       </button>
                       <button
                         type="button"
+                        disabled={saving}
                         onClick={handleRemoveImage}
-                        className="px-2.5 py-1 rounded text-[11px] font-medium text-red-400 hover:text-red-300 hover:bg-red-950/30 transition-colors"
+                        className="px-2.5 py-1 rounded text-[11px] font-medium text-red-400 hover:text-red-300 hover:bg-red-950/30 transition-colors disabled:opacity-40"
                       >
                         Remove
                       </button>
@@ -734,8 +817,11 @@ export default function ServiceModal({
                   <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
                     <div className="w-36 h-24 rounded-lg overflow-hidden border border-[#352440] bg-[#0B0612] shrink-0">
                       <img
-                        src={formData.image}
+                        src={activePreviewUrl}
                         alt={formData.imageAlt || 'Service Preview'}
+                        width="144"
+                        height="96"
+                        decoding="async"
                         className="w-full h-full object-cover"
                         onError={(e) => {
                           e.target.style.opacity = '0.3';
@@ -744,15 +830,20 @@ export default function ServiceModal({
                     </div>
                     <div className="space-y-1 text-[11px] break-all">
                       <p className="text-[#AE9ABB]">
-                        <span className="font-medium text-[#F5F2F8]">Source:</span> {formData.image}
+                        <span className="font-medium text-[#F5F2F8]">Source:</span>{' '}
+                        {localPreviewUrl ? 'Pending upload on save' : formData.image}
                       </p>
                       {uploadedFileName && (
                         <p className="text-[#AE9ABB]">
-                          <span className="font-medium text-[#F5F2F8]">Original File:</span>{' '}
+                          <span className="font-medium text-[#F5F2F8]">Selected File:</span>{' '}
                           {uploadedFileName}
                         </p>
                       )}
-                      <p className="text-[#768340] font-medium">✓ Validated and ready to save</p>
+                      <p className="text-[#768340] font-medium">
+                        {localPreviewUrl
+                          ? '✓ Ready — will optimize & upload to cloud storage on save'
+                          : '✓ Validated and ready to save'}
+                      </p>
                     </div>
                   </div>
                 </div>

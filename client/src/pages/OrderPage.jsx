@@ -4,7 +4,20 @@ import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import GlareHover from '../components/common/GlareHover.jsx';
 import { fetchServices } from '../services/servicesApi.js';
-import { submitBooking } from '../services/bookingsApi.js';
+import {
+  getBookingIdempotencyStatus,
+  submitBooking,
+} from '../services/bookingsApi.js';
+import {
+  abandonAndClearSession,
+  classifySubmissionError,
+  clearIdempotencySession,
+  ensureInitializedSession,
+  markSessionSubmittedUncertain,
+  pollIdempotencyStatus,
+  readStoredSession,
+  writeStoredSession,
+} from '../services/idempotencySession.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const PHONE_REGEX = /^[0-9]{10}$/;
@@ -61,7 +74,7 @@ export default function OrderPage() {
   const [servicesLoading, setServicesLoading] = useState(true);
   const [servicesError, setServicesError] = useState('');
 
-// --- Multi‑service selection state ---
+  // --- Multi‑service selection state ---
   const [selectedServices, setSelectedServices] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
 
@@ -154,7 +167,11 @@ export default function OrderPage() {
     }
 
     setSubmitting(true);
+    setUncertainSessionActive(false);
     try {
+      // Gate: ensure server-side idempotency initialization succeeded before dispatching POST
+      const activeSession = await ensureInitializedSession();
+
       const payload = {
         customerName: form.customerName.trim(),
         email: form.email.trim(),
@@ -180,21 +197,72 @@ export default function OrderPage() {
         website: form.website,
       };
 
-      const result = await submitBooking(payload);
+      markSessionSubmittedUncertain();
+
+      const result = await submitBooking(payload, {
+        idempotencyKey: activeSession.idempotencyKey,
+        recoveryToken: activeSession.recoveryToken,
+      });
       if (result?.booking?.bookingId && result?.receiptToken) {
+        clearIdempotencySession();
         navigate(
-          `/order/receipt/${encodeURIComponent(result.booking.bookingId)}?token=${encodeURIComponent(result.receiptToken)}`,
+          `/order/receipt/${encodeURIComponent(result.booking.bookingId)}#token=${encodeURIComponent(result.receiptToken)}`,
           { replace: true },
         );
         return;
       }
+      clearIdempotencySession();
       setConfirmation(result);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (error) {
-      setSubmitError(
-        error?.response?.data?.error?.message ||
+      const classified = classifySubmissionError(error);
+      const currentSession = readStoredSession();
+
+      if (classified.category === 'in_flight' && currentSession?.idempotencyKey) {
+        setSubmitError('Your booking enquiry is currently being finalized. Checking confirmation status...');
+        const pollOutcome = await pollIdempotencyStatus(
+          currentSession.idempotencyKey,
+          currentSession.recoveryToken,
+        );
+        if (pollOutcome.outcome === 'completed' && pollOutcome.data) {
+          clearIdempotencySession();
+          navigate(
+            `/order/receipt/${encodeURIComponent(pollOutcome.data.bookingId)}#token=${encodeURIComponent(pollOutcome.data.receiptToken)}`,
+            { replace: true },
+          );
+          return;
+        }
+        setUncertainSessionActive(true);
+        setSubmitError(
+          'Your submission is still being processed or waiting on network confirmation. Please check status or retry.',
+        );
+      } else if (classified.category === 'definitive_rejection') {
+        if (currentSession?.idempotencyKey && currentSession.state === 'submitted_uncertain') {
+          writeStoredSession({ ...currentSession, state: 'initialized' });
+        }
+        setSubmitError(
+          classified.message ||
           'We could not save your booking enquiry. Please verify your details and try again.',
-      );
+        );
+      } else if (classified.category === 'payload_mismatch') {
+        setUncertainSessionActive(true);
+        setSubmitError(
+          classified.message ||
+          'This session was already used for different details. Please check your previous submission or start a new enquiry.',
+        );
+      } else if (classified.category === 'terminal_session') {
+        clearIdempotencySession();
+        setUncertainSessionActive(false);
+        setSubmitError(
+          classified.message ||
+          'Your previous booking session ended. We have prepared a fresh session — please submit again.',
+        );
+        ensureInitializedSession().catch(() => { });
+      } else {
+        // Uncertain network / proxy / timeout outcome: NEVER rotate key silently
+        setUncertainSessionActive(true);
+        setSubmitError(classified.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -380,6 +448,76 @@ export default function OrderPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [uncertainSessionActive, setUncertainSessionActive] = useState(false);
+  const [recoveringStatus, setRecoveringStatus] = useState(false);
+  const [abandoningSession, setAbandoningSession] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const stored = readStoredSession();
+
+    if (stored?.state === 'submitted_uncertain' && stored.idempotencyKey) {
+      setRecoveringStatus(true);
+      getBookingIdempotencyStatus(stored.idempotencyKey, stored.recoveryToken, {
+        signal: controller.signal,
+      })
+        .then(async (res) => {
+          if (res?.status === 'completed' && res?.bookingId && res?.receiptToken) {
+            clearIdempotencySession();
+            navigate(
+              `/order/receipt/${encodeURIComponent(res.bookingId)}#token=${encodeURIComponent(res.receiptToken)}`,
+              { replace: true },
+            );
+            return;
+          }
+          if (res?.status === 'in_progress') {
+            const pollOutcome = await pollIdempotencyStatus(
+              stored.idempotencyKey,
+              stored.recoveryToken,
+              { signal: controller.signal },
+            );
+            if (pollOutcome.outcome === 'completed' && pollOutcome.data) {
+              clearIdempotencySession();
+              navigate(
+                `/order/receipt/${encodeURIComponent(pollOutcome.data.bookingId)}#token=${encodeURIComponent(pollOutcome.data.receiptToken)}`,
+                { replace: true },
+              );
+              return;
+            }
+          }
+          setUncertainSessionActive(true);
+          setSubmitError(
+            'Your previous booking submission status could not be confirmed yet. You may complete/resubmit your details safely or cancel the pending request below.',
+          );
+        })
+        .catch((err) => {
+          if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
+          const code = err?.response?.data?.error?.code;
+          if (
+            code === 'IDEMPOTENCY_KEY_EXPIRED' ||
+            code === 'IDEMPOTENCY_KEY_ABANDONED'
+          ) {
+            clearIdempotencySession();
+            ensureInitializedSession().catch(() => { });
+            return;
+          }
+          // For 404 or network drop, keep stored credentials and let user retry or abandon explicitly
+          setUncertainSessionActive(true);
+          setSubmitError(
+            'A previous submission attempt was detected, but confirmation is not yet complete. Re-submit your enquiry using the preserved session or cancel it below.',
+          );
+        })
+        .finally(() => {
+          setRecoveringStatus(false);
+        });
+    } else {
+      ensureInitializedSession().catch(() => {
+        // Silent background preparation; submitBooking will retry with the same initRequestId if needed
+      });
+    }
+
+    return () => controller.abort();
+  }, [navigate]);
 
   const todayMin = useMemo(() => getLocalTodayString(), []);
 
@@ -405,7 +543,7 @@ export default function OrderPage() {
       if (error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED') return;
       setServicesError(
         error?.response?.data?.error?.message ||
-          'Unable to load active BIOVAULT services. Please check your connection and try again.',
+        'Unable to load active BIOVAULT services. Please check your connection and try again.',
       );
     } finally {
       setServicesLoading(false);
@@ -532,13 +670,80 @@ export default function OrderPage() {
   const missingValidationItems = activeValidationItems.filter((i) => i.kind === 'missing');
   const invalidValidationItems = activeValidationItems.filter((i) => i.kind === 'invalid');
 
+  const handleCheckUncertainStatus = async () => {
+    const stored = readStoredSession();
+    if (!stored?.idempotencyKey || recoveringStatus || abandoningSession) return;
+    setRecoveringStatus(true);
+    try {
+      const res = await getBookingIdempotencyStatus(stored.idempotencyKey, stored.recoveryToken);
+      if (res?.status === 'completed' && res?.bookingId && res?.receiptToken) {
+        clearIdempotencySession();
+        navigate(
+          `/order/receipt/${encodeURIComponent(res.bookingId)}#token=${encodeURIComponent(res.receiptToken)}`,
+          { replace: true },
+        );
+        return;
+      }
+      if (res?.status === 'in_progress') {
+        setSubmitError('Your booking enquiry is still processing. Please check again in a moment.');
+      } else {
+        setSubmitError(
+          'Your previous enquiry was not finalized yet. Click "Submit Booking Enquiry" to retry safely, or cancel below.',
+        );
+      }
+    } catch (error) {
+      const code = error?.response?.data?.error?.code;
+      if (code === 'IDEMPOTENCY_KEY_ABANDONED' || code === 'IDEMPOTENCY_KEY_EXPIRED') {
+        clearIdempotencySession();
+        setUncertainSessionActive(false);
+        setSubmitError('Previous submission session ended. Starting a fresh session.');
+        ensureInitializedSession().catch(() => { });
+      } else {
+        setSubmitError(
+          'Unable to verify status right now. Your submission key remains safely preserved.',
+        );
+      }
+    } finally {
+      setRecoveringStatus(false);
+    }
+  };
+
+  const handleAbandonAndReset = async () => {
+    if (abandoningSession || submitting) return;
+    setAbandoningSession(true);
+    try {
+      const result = await abandonAndClearSession();
+      if (result.action === 'already_completed' && result.data) {
+        navigate(
+          `/order/receipt/${encodeURIComponent(result.data.bookingId)}#token=${encodeURIComponent(result.data.receiptToken)}`,
+          { replace: true },
+        );
+        return;
+      }
+      setUncertainSessionActive(false);
+      setSubmitError('');
+      setFieldErrors({});
+      setValidationDismissed(false);
+      ensureInitializedSession().catch(() => { });
+    } catch {
+      setSubmitError(
+        'Could not confirm cancellation with the server because your connection was interrupted. Please reconnect before starting a new enquiry.',
+      );
+    } finally {
+      setAbandoningSession(false);
+    }
+  };
+
   const handleNewEnquiry = () => {
+    clearIdempotencySession();
     setConfirmation(null);
+    setUncertainSessionActive(false);
     setSubmitError('');
     setFieldErrors({});
     setValidationDismissed(false);
     setForm(INITIAL_FORM);
     setSelectedServices([]);
+    ensureInitializedSession().catch(() => { });
   };
 
   return (
@@ -736,9 +941,29 @@ export default function OrderPage() {
               {submitError && (
                 <div
                   role="alert"
-                  className="rounded-xl border border-[#EF5373]/50 bg-[#EF5373]/15 p-4 text-sm text-[#F5F2F8]"
+                  className="rounded-xl border border-[#EF5373]/50 bg-[#EF5373]/15 p-4 text-sm text-[#F5F2F8] space-y-3"
                 >
-                  {submitError}
+                  <p>{submitError}</p>
+                  {uncertainSessionActive && (
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleCheckUncertainStatus}
+                        disabled={recoveringStatus || abandoningSession}
+                        className="rounded-full bg-[#768340] px-4 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-60"
+                      >
+                        {recoveringStatus ? 'Checking Status...' : 'Check Submission Status'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAbandonAndReset}
+                        disabled={recoveringStatus || abandoningSession}
+                        className="rounded-full border border-[#AE9ABB]/50 px-4 py-1.5 text-xs font-semibold text-[#F5F2F8] hover:bg-[#F5F2F8]/10 disabled:opacity-60"
+                      >
+                        {abandoningSession ? 'Cancelling...' : 'Cancel Pending & Start Over'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 

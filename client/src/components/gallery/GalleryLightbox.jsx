@@ -9,9 +9,11 @@ export default function GalleryLightbox({
   const isOpen = currentIndex >= 0 && currentIndex < items.length;
   const currentItem = isOpen ? items[currentIndex] : null;
   const [imgError, setImgError] = useState(false);
+  const [imgLoading, setImgLoading] = useState(true);
 
   useEffect(() => {
     setImgError(false);
+    setImgLoading(true);
   }, [currentIndex, currentItem?._id]);
 
   useEffect(() => {
@@ -73,13 +75,25 @@ export default function GalleryLightbox({
           {imgError ? (
             <div className="py-16 text-center text-sm text-[#AE9ABB]">Image unavailable</div>
           ) : (
-            <img
-              src={currentItem.imageUrl}
-              alt={currentItem.imageAlt || currentItem.title}
-              onError={() => setImgError(true)}
-              className="max-w-full max-h-[65vh] object-contain"
-              style={{ filter: 'none' }}
-            />
+            <>
+              {imgLoading && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div className="w-7 h-7 border-2 border-[#AE9ABB]/40 border-t-[#F5F2F8] rounded-full animate-spin" />
+                </div>
+              )}
+              <img
+                src={currentItem.imageUrl}
+                alt={currentItem.imageAlt || currentItem.title}
+                decoding="async"
+                onLoad={() => setImgLoading(false)}
+                onError={() => {
+                  setImgLoading(false);
+                  setImgError(true);
+                }}
+                className="max-w-full max-h-[65vh] object-contain"
+                style={{ filter: 'none' }}
+              />
+            </>
           )}
 
           {items.length > 1 && (

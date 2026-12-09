@@ -28,6 +28,7 @@ html {
   scroll-behavior: smooth;
 }
 
+html.lenis,
 html.lenis.lenis-smooth {
   scroll-behavior: auto !important;
 }
@@ -52,9 +53,12 @@ a {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--bv-pastel-purple);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 
 .skip-link {

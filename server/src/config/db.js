@@ -11,6 +11,31 @@ const READY_STATE_LABELS = {
 let lastConnectionError = null;
 let lastErrorCategory = null;
 let listenersRegistered = false;
+let reconnectTimer = null;
+
+/**
+ * Production-tuned Mongoose connection settings for Render Free + MongoDB Atlas.
+ * - maxPoolSize (10): Restricts pool to prevent memory pressure on 512MB RAM container while handling normal traffic.
+ * - minPoolSize (0): Allows idle connections to scale down to zero on Render Free and Atlas M0 free tier,
+ *   preventing continuous socket keepalives or reconnect warnings during idle periods.
+ * - serverSelectionTimeoutMS (10000): 10s ceiling prevents operations from hanging indefinitely during Atlas downtime.
+ * - socketTimeoutMS (45000): 45s socket activity timeout prevents stale socket leaks behind NAT/firewalls.
+ * - maxIdleTimeMS (30000): Closes idle connections after 30s of inactivity to conserve Atlas cluster connection limits.
+ * - family (4): Forces IPv4 resolution for Atlas SRV records, avoiding IPv6 lookup delays on cloud hosts.
+ */
+export const MONGOOSE_CONNECTION_OPTIONS = Object.freeze({
+  maxPoolSize: 10,
+  minPoolSize: 0,
+  serverSelectionTimeoutMS: 10000,
+  socketTimeoutMS: 45000,
+  maxIdleTimeMS: 30000,
+  family: 4,
+  autoIndex: env.nodeEnv !== 'production',
+});
+
+export function getConnectionOptions() {
+  return { ...MONGOOSE_CONNECTION_OPTIONS };
+}
 
 /**
  * Extracts non-sensitive target metadata (host and database name) from the
@@ -189,14 +214,10 @@ export async function connectDatabase() {
   console.log(`[db] Connecting to ${target.protocol}://${target.host} (db: ${target.database})...`);
 
   try {
-    await mongoose.connect(env.mongodbUri, {
-      serverSelectionTimeoutMS: 10000,
-      connectTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
-      family: 4,
-    });
+    await mongoose.connect(env.mongodbUri, MONGOOSE_CONNECTION_OPTIONS);
     lastConnectionError = null;
     lastErrorCategory = null;
+    cancelReconnect();
     console.log(`[db] Connected to MongoDB (${mongoose.connection.name || 'default'})`);
     return true;
   } catch (error) {
@@ -209,7 +230,45 @@ export async function connectDatabase() {
   }
 }
 
+/**
+ * Schedules a background reconnection attempt with a 10s cooldown.
+ * Does not block startup, allowing the HTTP server to report degraded (503) status
+ * and self-heal automatically once MongoDB Atlas becomes accessible.
+ */
+export function scheduleReconnect(onConnectedCallback = null) {
+  if (reconnectTimer || isDatabaseConnected()) return;
+
+  reconnectTimer = setTimeout(async () => {
+    reconnectTimer = null;
+    if (isDatabaseConnected()) return;
+
+    console.log('[db] Attempting background database reconnection...');
+    const connected = await connectDatabase();
+    if (connected && typeof onConnectedCallback === 'function') {
+      try {
+        await onConnectedCallback();
+      } catch (err) {
+        console.warn('[db] Post-reconnect callback failed:', err?.message || err);
+      }
+    } else if (!connected) {
+      scheduleReconnect(onConnectedCallback);
+    }
+  }, 10000);
+
+  if (reconnectTimer && typeof reconnectTimer.unref === 'function') {
+    reconnectTimer.unref();
+  }
+}
+
+export function cancelReconnect() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
 export async function disconnectDatabase() {
+  cancelReconnect();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
     console.log('[db] MongoDB connection closed.');

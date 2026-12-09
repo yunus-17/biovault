@@ -5,7 +5,12 @@ import Footer from '../components/home/Footer.jsx';
 import OrbitImages from '../components/gallery/OrbitImages.jsx';
 import PixelImage from '../components/gallery/PixelImage.jsx';
 import GalleryLightbox from '../components/gallery/GalleryLightbox.jsx';
+import HeroVideoDialog from '../components/gallery/HeroVideoDialog.jsx';
 import { fetchPublicGallery } from '../services/galleryApi.js';
+import {
+  animateGridCardReveals,
+  animateSectionTextReveals,
+} from '../utils/motionReveals.js';
 
 const GALLERY_CATEGORIES = ['All', 'Lab', 'Team', 'Equipment', 'Research', 'Events'];
 
@@ -38,7 +43,10 @@ export default function GalleryPage() {
   const [activeOrbitId, setActiveOrbitId] = useState(null);
   const [highlightedCardId, setHighlightedCardId] = useState(null);
   const [lightboxIndex, setLightboxIndex] = useState(-1);
+  const [activeVideoItem, setActiveVideoItem] = useState(null);
 
+  const pageRef = useRef(null);
+  const gridRef = useRef(null);
   const highlightTimerRef = useRef(null);
 
   const loadGallery = useCallback(async (signal) => {
@@ -68,6 +76,22 @@ export default function GalleryPage() {
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
     };
   }, [loadGallery]);
+
+  useEffect(() => {
+    return animateSectionTextReveals(pageRef.current, {
+      sectionSelector: 'section',
+      itemSelector: '[data-gallery-text]',
+      start: 'top 88%',
+    });
+  }, []);
+
+  useEffect(() => {
+    if (loading || !gridRef.current) return undefined;
+    return animateGridCardReveals(gridRef.current, '[data-gallery-card-id]', {
+      duration: 0.48,
+      stagger: 0.055,
+    });
+  }, [loading, selectedCategory]);
 
   // Select up to 8 representative active items for the elliptical orbit
   const orbitItems = useMemo(() => {
@@ -151,10 +175,10 @@ export default function GalleryPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#060409] text-[#F5F2F8] flex flex-col">
+    <div ref={pageRef} className="min-h-screen bg-[#060409] text-[#F5F2F8] flex flex-col">
       <HomeHeader />
 
-      <main className="flex-1">
+      <div className="flex-1">
         {/* Section A — Inside the BIOVAULT (Circular / Elliptical Orbit Hero) */}
         <section
           className="relative pt-12 pb-16 md:pt-16 md:pb-20 border-b border-[#AE9ABB]/15 overflow-x-clip"
@@ -194,16 +218,17 @@ export default function GalleryPage() {
               />
             ) : (
               <div className="max-w-3xl mx-auto text-center py-10 sm:py-14">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#768340] mb-3">
+                <p data-gallery-text className="text-xs font-bold uppercase tracking-[0.22em] text-[#768340] mb-3">
                   BIOVAULT / GALLERY
                 </p>
                 <h1
+                  data-gallery-text
                   id="gallery-hero-heading"
                   className="font-serif text-4xl sm:text-5xl md:text-6xl font-semibold text-[#F5F2F8] leading-tight mb-5"
                 >
                   Inside the BIOVAULT
                 </h1>
-                <p className="text-base sm:text-lg text-[#F5F2F8]/80 leading-relaxed">
+                <p data-gallery-text className="text-base sm:text-lg text-[#F5F2F8]/80 leading-relaxed">
                   Explore our microbiology laboratories, specialized equipment, research team, and scientific events.
                 </p>
               </div>
@@ -218,10 +243,11 @@ export default function GalleryPage() {
         >
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 border-b border-[#AE9ABB]/15 pb-6">
             <div>
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#768340] block mb-2">
+              <span data-gallery-text className="text-xs font-bold uppercase tracking-[0.2em] text-[#768340] block mb-2">
                 Curated Visual Archive
               </span>
               <h2
+                data-gallery-text
                 id="explore-gallery-heading"
                 className="font-serif text-3xl sm:text-4xl font-semibold text-[#F5F2F8]"
               >
@@ -318,10 +344,11 @@ export default function GalleryPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-12 gap-6">
               {filteredItems.map((item, idx) => {
                 const { spanClass, aspectClass } = getEditorialLayout(idx, filteredItems.length);
                 const isHighlighted = highlightedCardId === item._id;
+                const hasVideo = Boolean(item.videoUrl);
 
                 return (
                   <article
@@ -333,9 +360,13 @@ export default function GalleryPage() {
                   >
                     <button
                       type="button"
-                      onClick={() => setLightboxIndex(idx)}
+                      onClick={() => (hasVideo ? setActiveVideoItem(item) : setLightboxIndex(idx))}
                       className="relative w-full text-left focus-visible:outline-none"
-                      aria-label={`Open full-size view of ${item.title}`}
+                      aria-label={
+                        hasVideo
+                          ? `Play video for ${item.title}`
+                          : `Open full-size view of ${item.title}`
+                      }
                     >
                       <PixelImage
                         src={item.imageUrl}
@@ -343,9 +374,32 @@ export default function GalleryPage() {
                         customGrid={{ rows: 4, cols: 6 }}
                         aspectClass={aspectClass}
                       />
-                      <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-[#060409]/75 backdrop-blur-sm border border-[#AE9ABB]/25 text-[11px] font-medium text-[#F5F2F8] opacity-0 group-hover:opacity-100 transition-opacity">
-                        Expand ↗
-                      </span>
+                      {hasVideo ? (
+                        <>
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                          >
+                            <span className="flex items-center justify-center w-16 h-16 rounded-full bg-[#060409]/55 backdrop-blur-md border border-[#AE9ABB]/45 shadow-2xl transition-transform duration-300 ease-out group-hover:scale-110">
+                              <span className="flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-b from-[#768340]/90 to-[#515b2b] text-[#F5F2F8] shadow-md">
+                                <svg
+                                  className="w-5 h-5 translate-x-0.5 fill-current"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path d="M8 5v14l11-7z" />
+                                </svg>
+                              </span>
+                            </span>
+                          </span>
+                          <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-[#060409]/75 backdrop-blur-sm border border-[#AE9ABB]/25 text-[11px] font-medium text-[#F5F2F8] opacity-0 group-hover:opacity-100 transition-opacity">
+                            Watch Video ▶
+                          </span>
+                        </>
+                      ) : (
+                        <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full bg-[#060409]/75 backdrop-blur-sm border border-[#AE9ABB]/25 text-[11px] font-medium text-[#F5F2F8] opacity-0 group-hover:opacity-100 transition-opacity">
+                          Expand ↗
+                        </span>
+                      )}
                     </button>
 
                     <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between space-y-3">
@@ -379,19 +433,20 @@ export default function GalleryPage() {
         >
           <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
             <div className="rounded-2xl border border-[#AE9ABB]/25 bg-[#51375B]/20 backdrop-blur-sm p-8 sm:p-12 text-center max-w-4xl mx-auto shadow-xl">
-              <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#768340] block mb-2">
+              <span data-gallery-text className="text-xs font-bold uppercase tracking-[0.2em] text-[#768340] block mb-2">
                 Collaborate With BIOVAULT
               </span>
               <h2
+                data-gallery-text
                 id="gallery-cta-heading"
                 className="font-serif text-3xl sm:text-4xl font-semibold text-[#F5F2F8] mb-4"
               >
                 Ready to Work With Our Laboratory?
               </h2>
-              <p className="text-sm sm:text-base text-[#F5F2F8]/80 max-w-2xl mx-auto leading-relaxed mb-8">
+              <p data-gallery-text className="text-sm sm:text-base text-[#F5F2F8]/80 max-w-2xl mx-auto leading-relaxed mb-8">
                 Explore our microbial identification, molecular analysis, and culture preservation services, or reach out directly to discuss your research project.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-4">
+              <div data-gallery-text className="flex flex-wrap items-center justify-center gap-4">
                 <Link
                   to="/services"
                   className="inline-flex items-center gap-2 rounded-full bg-[#768340] px-7 py-3 text-sm font-bold text-[#060409] transition hover:brightness-110"
@@ -409,7 +464,7 @@ export default function GalleryPage() {
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       <Footer />
 
@@ -418,6 +473,12 @@ export default function GalleryPage() {
         currentIndex={lightboxIndex}
         onClose={() => setLightboxIndex(-1)}
         onNavigate={(nextIdx) => setLightboxIndex(nextIdx)}
+      />
+
+      <HeroVideoDialog
+        item={activeVideoItem}
+        isOpen={Boolean(activeVideoItem)}
+        onClose={() => setActiveVideoItem(null)}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import RouteSeoSync from '../../components/common/RouteSeoSync.jsx';
 
 export default function AdminLoginPage() {
   const { isAuthenticated, login, loading: authChecking } = useAdminAuth();
@@ -51,15 +52,17 @@ export default function AdminLoginPage() {
 
   if (authChecking) {
     return (
-      <div className="min-h-screen bg-[#060409] flex flex-col items-center justify-center text-[#F5F2F8]">
+      <main className="min-h-screen bg-[#060409] flex flex-col items-center justify-center text-[#F5F2F8]">
+        <RouteSeoSync />
         <div className="w-10 h-10 border-2 border-[#5A3798] border-t-transparent rounded-full animate-spin mb-4" />
         <p className="font-sans text-xs tracking-widest uppercase text-[#AE9ABB]">Loading portal...</p>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#060409] text-[#F5F2F8] font-sans flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <main className="min-h-screen bg-[#060409] text-[#F5F2F8] font-sans flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+      <RouteSeoSync />
       {/* Background ambient lighting */}
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-[#51375b]/15 rounded-full blur-[140px] pointer-events-none" />
 
@@ -122,6 +125,7 @@ export default function AdminLoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   className="text-xs text-[#AE9ABB] hover:text-[#F5F2F8] transition-colors"
                 >
                   {showPassword ? 'Hide' : 'Show'}
@@ -169,6 +173,6 @@ export default function AdminLoginPage() {
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

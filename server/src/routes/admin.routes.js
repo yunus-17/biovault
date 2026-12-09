@@ -10,6 +10,7 @@ import adminGalleryRouter from './adminGallery.routes.js';
 import adminSettingsRouter from './adminSettings.routes.js';
 import adminAuditRouter from './adminAudit.routes.js';
 import adminDashboardRouter from './adminDashboard.routes.js';
+import adminOutboxRouter from './adminOutbox.routes.js';
 
 const adminRouter = Router();
 
@@ -42,5 +43,8 @@ adminRouter.use('/audit-logs', requireAdminAuth, adminAuditRouter);
 
 // Mount business overview dashboard endpoints at /api/admin/dashboard/*
 adminRouter.use('/dashboard', requireAdminAuth, adminDashboardRouter);
+
+// Mount email outbox monitoring & manual retry endpoints at /api/admin/email-outbox/*
+adminRouter.use('/email-outbox', requireAdminAuth, adminOutboxRouter);
 
 export default adminRouter;

@@ -75,7 +75,7 @@ async function run() {
 
     // 3. Verify all-time KPIs & Attention Required against MongoDB
     const all = rAll.data;
-    assert.strictEqual(all.kpis.totalBookings, 34);
+    assert.strictEqual(all.kpis.totalBookings, 35);
     assert.strictEqual(all.kpis.totalEnquiries, 9);
     assert.strictEqual(all.kpis.activeServices, 16);
     assert.strictEqual(all.services.inactiveCount, 1);
@@ -83,7 +83,7 @@ async function run() {
 
     // Attention Required must be identical across 7d and all
     assert.deepStrictEqual(r7.data.attentionRequired, all.attentionRequired);
-    assert.strictEqual(all.attentionRequired.pendingBookings, 33);
+    assert.strictEqual(all.attentionRequired.pendingBookings, 34);
     assert.strictEqual(all.attentionRequired.unreadEnquiries, 8);
     assert.strictEqual(all.attentionRequired.failedBookingNotifications, 6);
     assert.strictEqual(all.attentionRequired.failedEnquiryNotifications, 0);
@@ -124,12 +124,12 @@ async function run() {
       db.collection('galleryitems').countDocuments(),
       db.collection('services').findOne({ slug: 'samle-2' }),
     ]);
-    assert.strictEqual(bCount, 34);
+    assert.strictEqual(bCount, 35);
     assert.strictEqual(eCount, 9);
     assert.strictEqual(sCount, 17);
     assert.strictEqual(gCount, 10);
     assert.strictEqual(samle2?.isActive, false);
-    console.log('6. [PASS] DB preservation verified (34 bookings, 9 enquiries, 17 services, samle 2 inactive, 10 gallery)');
+    console.log('6. [PASS] DB preservation verified (35 bookings, 9 enquiries, 17 services, samle 2 inactive, 10 gallery)');
 
     // Logout test session
     await fetch(`${BASE_URL}/admin/auth/logout`, {

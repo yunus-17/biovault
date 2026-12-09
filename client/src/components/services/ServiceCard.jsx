@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import FutureRouteLink from '../common/FutureRouteLink.jsx';
 import { getServiceVisualMeta } from '../../config/serviceImages.js';
 import { DEFAULT_SERVICE_IMAGE } from '../../data/serviceImages.js';
@@ -22,6 +22,10 @@ export default function ServiceCard({ service, onReadMore }) {
   const priceDisplay = getPriceDisplay(service);
   const hasShortDesc = Boolean(service.shortDescription?.trim());
 
+  useEffect(() => {
+    setImgSrc(visual.imageUrl);
+  }, [visual.imageUrl]);
+
   return (
     <article
       data-service-card
@@ -32,7 +36,10 @@ export default function ServiceCard({ service, onReadMore }) {
         <img
           src={imgSrc}
           alt={visual.imageAlt}
+          width="800"
+          height="450"
           loading="lazy"
+          decoding="async"
           onError={() => {
             if (imgSrc !== DEFAULT_SERVICE_IMAGE) {
               setImgSrc(DEFAULT_SERVICE_IMAGE);

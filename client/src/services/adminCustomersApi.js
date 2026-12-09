@@ -53,3 +53,21 @@ export async function exportAdminCustomers({
     fallbackFilenamePrefix: 'biovault-customers',
   });
 }
+
+/**
+ * Anonymize a customer's personal information across booking & enquiry records (superadmin only).
+ */
+export async function anonymizeAdminCustomer(customerId) {
+  const response = await apiClient.post(
+    `/admin/customers/${encodeURIComponent(customerId)}/anonymize`,
+  );
+  return response.data;
+}
+
+/**
+ * Permanently delete a customer record (superadmin only; backend blocks if related bookings/enquiries exist).
+ */
+export async function deleteAdminCustomer(customerId) {
+  const response = await apiClient.delete(`/admin/customers/${encodeURIComponent(customerId)}`);
+  return response.data;
+}

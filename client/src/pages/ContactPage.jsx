@@ -1,18 +1,37 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import ContactCard from '../components/contact/ContactCard.jsx';
 import ContactForm from '../components/contact/ContactForm.jsx';
+import {
+  animateHeroTextEntrance,
+  animateSectionTextReveals,
+} from '../utils/motionReveals.js';
 import '../styles/contact.css';
 
 export default function ContactPage() {
+  const pageRef = useRef(null);
+
   useEffect(() => {
     document.title = 'Contact BIOVAULT — Microbial Culture Banking & Research Solutions';
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, []);
 
+  useEffect(() => {
+    const cleanHero = animateHeroTextEntrance(pageRef.current, '[data-hero-text]');
+    const cleanSections = animateSectionTextReveals(pageRef.current, {
+      sectionSelector: 'section',
+      itemSelector: '[data-text-reveal]',
+      start: 'top 88%',
+    });
+    return () => {
+      cleanHero();
+      cleanSections();
+    };
+  }, []);
+
   return (
-    <div className="min-h-screen bg-[#B39DBB] text-[#24212B] flex flex-col">
+    <div ref={pageRef} className="min-h-screen bg-[#B39DBB] text-[#24212B] flex flex-col">
       <HomeHeader />
 
       {/* Hero Section */}
@@ -21,16 +40,17 @@ export default function ContactPage() {
         aria-labelledby="contact-hero-heading"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#513758] mb-4">
+          <p data-hero-text className="text-xs font-bold uppercase tracking-[0.24em] text-[#513758] mb-4">
             BIOVAULT / CONTACT
           </p>
           <h1
+            data-hero-text
             id="contact-hero-heading"
             className="font-serif text-4xl sm:text-5xl md:text-6xl font-semibold leading-tight text-[#201827] mb-6"
           >
             Let's Start a Conversation
           </h1>
-          <p className="max-w-2xl mx-auto text-base md:text-lg text-[#24212B]/85 leading-relaxed font-sans">
+          <p data-hero-text className="max-w-2xl mx-auto text-base md:text-lg text-[#24212B]/85 leading-relaxed font-sans">
             Have a research requirement, microbial identification enquiry or preservation project in mind? Connect with BIOVAULT and let's explore how we can support your work.
           </p>
         </div>
@@ -43,10 +63,10 @@ export default function ContactPage() {
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
           <div className="text-center max-w-xl mx-auto mb-10">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#3B4220] block mb-2">
+            <span data-text-reveal className="text-xs font-bold uppercase tracking-[0.2em] text-[#3B4220] block mb-2">
               Reach Out Directly
             </span>
-            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#201827]">
+            <h2 data-text-reveal className="font-serif text-2xl sm:text-3xl font-semibold text-[#201827]">
               Confirmed Channels
             </h2>
           </div>
@@ -79,16 +99,17 @@ export default function ContactPage() {
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
           <div className="text-center max-w-xl mx-auto mb-10 sm:mb-12">
-            <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#513758] block mb-2">
+            <span data-text-reveal className="text-xs font-bold uppercase tracking-[0.2em] text-[#513758] block mb-2">
               Send an Enquiry
             </span>
             <h2
+              data-text-reveal
               id="contact-form-heading"
               className="font-serif text-3xl sm:text-4xl font-semibold text-[#201827] mb-3"
             >
               Send Us a Message
             </h2>
-            <p className="text-sm md:text-base text-[#24212B]/85 leading-relaxed">
+            <p data-text-reveal className="text-sm md:text-base text-[#24212B]/85 leading-relaxed">
               Submit your project specifications or research inquiries below. Our scientific team will review and reply with details.
             </p>
           </div>

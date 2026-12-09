@@ -1,6 +1,25 @@
 import apiClient from './apiClient.js';
 
-export async function fetchServices({ category, search, signal } = {}) {
+const SERVICES_CACHE_TTL_MS = 60_000;
+let cachedServicesList = null;
+let cachedServicesAt = 0;
+
+export function invalidateServicesCache() {
+  cachedServicesList = null;
+  cachedServicesAt = 0;
+}
+
+export async function fetchServices({ category, search, signal, forceRefresh = false } = {}) {
+  const isUnfiltered = (!category || category === 'All') && (!search || !search.trim());
+  if (
+    isUnfiltered &&
+    !forceRefresh &&
+    cachedServicesList &&
+    Date.now() - cachedServicesAt < SERVICES_CACHE_TTL_MS
+  ) {
+    return cachedServicesList;
+  }
+
   const params = {};
   if (category && category !== 'All') {
     params.category = category;
@@ -10,6 +29,10 @@ export async function fetchServices({ category, search, signal } = {}) {
   }
 
   const response = await apiClient.get('/services', { params, signal });
+  if (isUnfiltered && response.data) {
+    cachedServicesList = response.data;
+    cachedServicesAt = Date.now();
+  }
   return response.data;
 }
 

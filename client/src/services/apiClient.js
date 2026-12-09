@@ -10,9 +10,17 @@ export function getCsrfToken() {
   return currentCsrfToken;
 }
 
+const configuredApiBaseUrl =
+  (typeof import.meta !== 'undefined' &&
+    (import.meta.env?.VITE_API_BASE_URL || import.meta.env?.VITE_API_URL || '')) ||
+  '';
+
+const apiBaseUrl =
+  configuredApiBaseUrl.trim().replace(/\/+$/, '') || 'http://127.0.0.1:5000/api';
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
-  timeout: 10000,
+  baseURL: apiBaseUrl,
+  timeout: 30000, // 30 seconds: prevents client abort while backend completes DB persistence & email dispatch (15s ceiling)
   withCredentials: true,
   headers: {
     Accept: 'application/json',

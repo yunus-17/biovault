@@ -27,6 +27,7 @@ const cameraStops = [
 export default function CameraController({
   heroRef,
   isMobile,
+  isHeroInView = true,
   prefersReducedMotion,
 }) {
   const { camera, invalidate, pointer } = useThree();
@@ -35,7 +36,7 @@ export default function CameraController({
   const parallaxOffset = useRef({ x: 0, y: 0 });
 
   useFrame((_, delta) => {
-    if (prefersReducedMotion || isMobile) {
+    if (prefersReducedMotion || isMobile || !isHeroInView) {
       return;
     }
 
@@ -101,7 +102,7 @@ export default function CameraController({
           end: '+=155%',
           pin: heroElement,
           pinSpacing: true,
-          scrub: 0.85,
+          scrub: 0.35,
           anticipatePin: 1,
           invalidateOnRefresh: true,
         },

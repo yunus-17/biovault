@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { gsap } from 'gsap';
 import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import StrokeText from '../components/animations/StrokeText.jsx';
@@ -8,6 +7,10 @@ import ServiceCard from '../components/services/ServiceCard.jsx';
 import ServiceDetailModal from '../components/services/ServiceDetailModal.jsx';
 import GlareHover from '../components/common/GlareHover.jsx';
 import { fetchServices } from '../services/servicesApi.js';
+import {
+  animateGridCardReveals,
+  animateHeroTextEntrance,
+} from '../utils/motionReveals.js';
 
 const SERVICE_CATEGORIES = [
   'All',
@@ -64,19 +67,7 @@ export default function ServicesPage() {
   }, [loadServices]);
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion || !heroRef.current) return undefined;
-    const ctx = gsap.context(() => {
-      gsap.from('[data-hero-animate]', {
-        y: 20,
-        opacity: 0,
-        duration: 0.6,
-        stagger: 0.1,
-        ease: 'power3.out',
-        clearProps: 'transform,opacity',
-      });
-    }, heroRef);
-    return () => ctx.revert();
+    return animateHeroTextEntrance(heroRef.current, '[data-hero-animate]');
   }, []);
 
   const filteredServices = useMemo(() => {
@@ -93,22 +84,14 @@ export default function ServicesPage() {
   }, [searchQuery, selectedCategory, services]);
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion || loading || !gridRef.current || filteredServices.length === 0) {
+    if (loading || !gridRef.current) {
       return undefined;
     }
-    const ctx = gsap.context(() => {
-      gsap.from('[data-service-card]', {
-        y: 16,
-        opacity: 0,
-        duration: 0.38,
-        stagger: 0.045,
-        ease: 'power2.out',
-        clearProps: 'transform,opacity',
-      });
-    }, gridRef);
-    return () => ctx.revert();
-  }, [filteredServices, loading, selectedCategory]);
+    return animateGridCardReveals(gridRef.current, '[data-service-card]', {
+      duration: 0.48,
+      stagger: 0.05,
+    });
+  }, [loading, selectedCategory]);
 
   const handleTabKeyDown = (event, index) => {
     let nextIndex = null;

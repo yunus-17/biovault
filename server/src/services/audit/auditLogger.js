@@ -20,6 +20,24 @@ export const ALLOWED_AUDIT_METADATA_KEYS = new Set([
   'slug',
   'format',
   'rowCount',
+  'jobId',
+  'jobType',
+  'entityReference',
+  'previousStatus',
+  'force',
+  'bookingCount',
+  'enquiryCount',
+  'anonymizedReference',
+  'affectedBookings',
+  'affectedEnquiries',
+  'deletedCount',
+  'deletedIdsSample',
+  'deletedAction',
+  'deletedActor',
+  'hadVideo',
+  'hasVideo',
+  'videoMimeType',
+  'videoFileSize',
 ]);
 
 /**
@@ -78,6 +96,8 @@ export async function recordAuditEvent({
   summary,
   metadata = null,
   success = true,
+  session = null,
+  throwOnError = false,
 }) {
   try {
     const resolvedAdminId = adminId || request?.admin?.id || request?.session?.adminId || null;
@@ -87,18 +107,23 @@ export async function recordAuditEvent({
     const { ipAddress, userAgent } = extractRequestContext(request);
     const cleanMetadata = sanitizeAuditMetadata(metadata);
 
-    await AuditLog.create({
-      adminId: resolvedAdminId,
-      adminUsername: sanitizeString(String(resolvedUsername), 60).toLowerCase() || 'anonymous',
-      action,
-      resourceType,
-      resourceId: resourceId !== null && resourceId !== undefined ? sanitizeString(String(resourceId), 120) : null,
-      summary: sanitizeString(String(summary || action), 500),
-      metadata: cleanMetadata,
-      ipAddress,
-      userAgent,
-      success: Boolean(success),
-    });
+    await AuditLog.create(
+      [
+        {
+          adminId: resolvedAdminId,
+          adminUsername: sanitizeString(String(resolvedUsername), 60).toLowerCase() || 'anonymous',
+          action,
+          resourceType,
+          resourceId: resourceId !== null && resourceId !== undefined ? sanitizeString(String(resourceId), 120) : null,
+          summary: sanitizeString(String(summary || action), 500),
+          metadata: cleanMetadata,
+          ipAddress,
+          userAgent,
+          success: Boolean(success),
+        },
+      ],
+      session ? { session } : undefined,
+    );
   } catch (err) {
     console.error(
       '[audit] AUDIT_WRITE_FAILED',
@@ -111,5 +136,8 @@ export async function recordAuditEvent({
         error: err?.message || 'Unknown audit write error',
       }),
     );
+    if (throwOnError) {
+      throw err;
+    }
   }
 }

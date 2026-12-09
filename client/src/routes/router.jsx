@@ -1,25 +1,40 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout.jsx';
-import AboutPage from '../pages/AboutPage.jsx';
 import HomePage from '../pages/HomePage.jsx';
 import NotFound from '../pages/NotFound.jsx';
-import OrderPage from '../pages/OrderPage.jsx';
-import ContactPage from '../pages/ContactPage.jsx';
-import OrderReceiptPage from '../pages/OrderReceiptPage.jsx';
-import ServicesPage from '../pages/ServicesPage.jsx';
-import GalleryPage from '../pages/GalleryPage.jsx';
-import AdminLoginPage from '../pages/admin/AdminLoginPage.jsx';
-import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
-import AdminBookingsPage from '../pages/admin/AdminBookingsPage.jsx';
-import AdminEnquiriesPage from '../pages/admin/AdminEnquiriesPage.jsx';
-import AdminServicesPage from '../pages/admin/AdminServicesPage.jsx';
-import AdminCustomersPage from '../pages/admin/AdminCustomersPage.jsx';
-import AdminGalleryPage from '../pages/admin/AdminGalleryPage.jsx';
-import AdminSettingsPage from '../pages/admin/AdminSettingsPage.jsx';
-import AdminAuditLogsPage from '../pages/admin/AdminAuditLogsPage.jsx';
 import AdminLayout from '../components/admin/AdminLayout.jsx';
 import RequireAdmin from '../components/admin/RequireAdmin.jsx';
 import { AdminAuthProvider } from '../context/AdminAuthContext.jsx';
+
+const AboutPage = lazy(() => import('../pages/AboutPage.jsx'));
+const ServicesPage = lazy(() => import('../pages/ServicesPage.jsx'));
+const GalleryPage = lazy(() => import('../pages/GalleryPage.jsx'));
+const ContactPage = lazy(() => import('../pages/ContactPage.jsx'));
+const OrderPage = lazy(() => import('../pages/OrderPage.jsx'));
+const OrderReceiptPage = lazy(() => import('../pages/OrderReceiptPage.jsx'));
+
+const AdminLoginPage = lazy(() => import('../pages/admin/AdminLoginPage.jsx'));
+const AdminDashboardPage = lazy(() => import('../pages/admin/AdminDashboardPage.jsx'));
+const AdminBookingsPage = lazy(() => import('../pages/admin/AdminBookingsPage.jsx'));
+const AdminEnquiriesPage = lazy(() => import('../pages/admin/AdminEnquiriesPage.jsx'));
+const AdminServicesPage = lazy(() => import('../pages/admin/AdminServicesPage.jsx'));
+const AdminCustomersPage = lazy(() => import('../pages/admin/AdminCustomersPage.jsx'));
+const AdminGalleryPage = lazy(() => import('../pages/admin/AdminGalleryPage.jsx'));
+const AdminAuditLogsPage = lazy(() => import('../pages/admin/AdminAuditLogsPage.jsx'));
+const AdminSettingsPage = lazy(() => import('../pages/admin/AdminSettingsPage.jsx'));
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center bg-[#060409] text-[#AE9ABB]">
+      <div className="w-7 h-7 border-2 border-[#5A3798] border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
+
+function LazyPage({ children }) {
+  return <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>;
+}
 
 function AdminRoot() {
   return (
@@ -38,7 +53,11 @@ export const router = createBrowserRouter([
     children: [
       {
         path: 'login',
-        element: <AdminLoginPage />,
+        element: (
+          <LazyPage>
+            <AdminLoginPage />
+          </LazyPage>
+        ),
       },
       {
         element: <RequireAdmin />,
@@ -52,35 +71,67 @@ export const router = createBrowserRouter([
               },
               {
                 path: 'dashboard',
-                element: <AdminDashboardPage />,
+                element: (
+                  <LazyPage>
+                    <AdminDashboardPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'bookings',
-                element: <AdminBookingsPage />,
+                element: (
+                  <LazyPage>
+                    <AdminBookingsPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'enquiries',
-                element: <AdminEnquiriesPage />,
+                element: (
+                  <LazyPage>
+                    <AdminEnquiriesPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'services',
-                element: <AdminServicesPage />,
+                element: (
+                  <LazyPage>
+                    <AdminServicesPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'customers',
-                element: <AdminCustomersPage />,
+                element: (
+                  <LazyPage>
+                    <AdminCustomersPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'gallery',
-                element: <AdminGalleryPage />,
+                element: (
+                  <LazyPage>
+                    <AdminGalleryPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'audit-logs',
-                element: <AdminAuditLogsPage />,
+                element: (
+                  <LazyPage>
+                    <AdminAuditLogsPage />
+                  </LazyPage>
+                ),
               },
               {
                 path: 'settings',
-                element: <AdminSettingsPage />,
+                element: (
+                  <LazyPage>
+                    <AdminSettingsPage />
+                  </LazyPage>
+                ),
               },
             ],
           },
@@ -100,27 +151,51 @@ export const router = createBrowserRouter([
       },
       {
         path: 'about',
-        element: <AboutPage />,
+        element: (
+          <LazyPage>
+            <AboutPage />
+          </LazyPage>
+        ),
       },
       {
         path: 'services',
-        element: <ServicesPage />,
+        element: (
+          <LazyPage>
+            <ServicesPage />
+          </LazyPage>
+        ),
       },
       {
         path: 'gallery',
-        element: <GalleryPage />,
+        element: (
+          <LazyPage>
+            <GalleryPage />
+          </LazyPage>
+        ),
       },
       {
         path: 'contact',
-        element: <ContactPage />,
+        element: (
+          <LazyPage>
+            <ContactPage />
+          </LazyPage>
+        ),
       },
       {
         path: 'order',
-        element: <OrderPage />,
+        element: (
+          <LazyPage>
+            <OrderPage />
+          </LazyPage>
+        ),
       },
       {
         path: 'order/receipt/:bookingId',
-        element: <OrderReceiptPage />,
+        element: (
+          <LazyPage>
+            <OrderReceiptPage />
+          </LazyPage>
+        ),
       },
       {
         path: '*',

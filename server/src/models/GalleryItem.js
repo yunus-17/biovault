@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 export const GALLERY_CATEGORIES = ['Lab', 'Team', 'Equipment', 'Research', 'Events'];
 export const GALLERY_STORAGE_PROVIDERS = ['local', 'supabase', 'external_url'];
+export const GALLERY_VIDEO_MIME_TYPES = ['video/mp4', 'video/webm'];
 
 const galleryItemSchema = new mongoose.Schema(
   {
@@ -55,6 +56,34 @@ const galleryItemSchema = new mongoose.Schema(
       maxlength: 64,
     },
     fileSize: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    videoUrl: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [1000, 'Video URL cannot exceed 1000 characters.'],
+    },
+    videoStorageProvider: {
+      type: String,
+      enum: ['', ...GALLERY_STORAGE_PROVIDERS],
+      default: '',
+    },
+    videoStorageKey: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [500, 'Video storage key cannot exceed 500 characters.'],
+    },
+    videoMimeType: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 64,
+    },
+    videoFileSize: {
       type: Number,
       default: 0,
       min: 0,

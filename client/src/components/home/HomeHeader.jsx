@@ -33,12 +33,18 @@ export default function HomeHeader() {
             onClick={closeMenu}
             aria-label="BIOVAULT home"
           >
-            <img
-              src={siteConfig.brand.logoSrc}
-              alt={siteConfig.brand.logoAlt}
-              width="60"
-              height="60"
-            />
+            <picture>
+              {siteConfig.brand.logoWebpSrc ? (
+                <source srcSet={siteConfig.brand.logoWebpSrc} type="image/webp" />
+              ) : null}
+              <img
+                src={siteConfig.brand.logoSrc}
+                alt={siteConfig.brand.logoAlt}
+                width="60"
+                height="60"
+                decoding="async"
+              />
+            </picture>
           </Link>
           <button
             className="home-header__menu-toggle"

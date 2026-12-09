@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import FutureRouteLink from '../common/FutureRouteLink.jsx';
+import { getServiceVisualMeta } from '../../config/serviceImages.js';
+import { DEFAULT_SERVICE_IMAGE } from '../../data/serviceImages.js';
 
 function DetailSection({ title, content }) {
   if (!content?.trim()) return null;
@@ -61,6 +63,12 @@ function PriceBlock({ service }) {
 
 export default function ServiceDetailModal({ service, onClose }) {
   const dialogRef = useRef(null);
+  const visual = getServiceVisualMeta(service);
+  const [imgSrc, setImgSrc] = useState(visual.imageUrl);
+
+  useEffect(() => {
+    setImgSrc(visual.imageUrl);
+  }, [visual.imageUrl]);
 
   useEffect(() => {
     if (!service) return undefined;
@@ -119,6 +127,24 @@ export default function ServiceDetailModal({ service, onClose }) {
 
         {/* Body */}
         <div className="px-6 py-5">
+          {imgSrc && (
+            <div className="mb-5 aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#513758]/15 bg-[#513758]/10">
+              <img
+                src={imgSrc}
+                alt={visual.imageAlt}
+                width="800"
+                height="450"
+                decoding="async"
+                onError={() => {
+                  if (imgSrc !== DEFAULT_SERVICE_IMAGE) {
+                    setImgSrc(DEFAULT_SERVICE_IMAGE);
+                  }
+                }}
+                className="h-full w-full object-cover"
+              />
+            </div>
+          )}
+
           {isDemoCopy && (
             <p className="mb-4 rounded-lg border border-[#513758]/20 bg-[#AE9ABB]/25 px-3 py-2 text-[11px] font-medium text-[#513758]">
               Temporary demo content: detailed service copy below is a placeholder pending final

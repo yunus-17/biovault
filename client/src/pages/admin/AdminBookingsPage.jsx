@@ -218,27 +218,30 @@ export default function AdminBookingsPage() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label="Search bookings"
               placeholder="Search reference, customer name, email, or institution..."
               className="w-full pl-10 pr-4 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] placeholder-[#AE9ABB]/40 focus:outline-none focus:border-[#5A3798] transition-colors"
             />
           </div>
 
           {/* Date range filters */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Filter bookings from date"
               title="Date from"
-              className="px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
+              className="flex-1 min-w-0 sm:flex-initial px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
             />
             <span className="text-xs text-[#AE9ABB]">to</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Filter bookings to date"
               title="Date to"
-              className="px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
+              className="flex-1 min-w-0 sm:flex-initial px-3 py-2 rounded-lg bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] focus:outline-none focus:border-[#5A3798]"
             />
           </div>
 

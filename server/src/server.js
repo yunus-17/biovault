@@ -1,7 +1,8 @@
 import app from './app.js';
-import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { connectDatabase, disconnectDatabase, scheduleReconnect } from './config/db.js';
 import { env } from './config/env.js';
 import { ensureSeededServices } from './seed/servicesSeed.js';
+import { startOutboxWorker, stopOutboxWorker } from './services/email/emailOutboxWorker.js';
 
 let httpServer = null;
 let isShuttingDown = false;
@@ -11,10 +12,11 @@ async function shutdown(signal) {
   isShuttingDown = true;
   console.log(`[server] Received ${signal}. Shutting down gracefully...`);
 
+  // 20s ceiling comfortably exceeds the 15s Apps Script request + 17s worker drain window
   const forceTimer = setTimeout(() => {
     console.error('[server] Forced shutdown after timeout.');
     process.exit(1);
-  }, 8000);
+  }, 20000);
   forceTimer.unref();
 
   try {
@@ -23,6 +25,12 @@ async function shutdown(signal) {
         httpServer.close((err) => (err ? reject(err) : resolve()));
       });
       console.log('[server] HTTP server closed.');
+    }
+    const workerDrain = await stopOutboxWorker({ timeoutMs: 17000 });
+    if (!workerDrain.drained) {
+      console.warn(
+        `[outbox] Shutdown proceeding with ${workerDrain.remainingActive} active job(s); lease expiry will recover safely.`,
+      );
     }
     await disconnectDatabase();
     clearTimeout(forceTimer);
@@ -37,16 +45,24 @@ async function startServer() {
   const connected = await connectDatabase();
 
   if (!connected) {
-    console.error(
-      `[server] BIOVAULT API is NOT ready: MongoDB connection failed. Refusing to listen on port ${env.port}.`,
+    console.warn(
+      `[server] MongoDB initial connection not established. Starting HTTP server in degraded mode on port ${env.port}; background reconnection active.`,
     );
-    process.exit(1);
-  }
-
-  try {
-    await ensureSeededServices();
-  } catch (error) {
-    console.warn('[seed] Initial seed check failed:', error?.message);
+    scheduleReconnect(async () => {
+      try {
+        await ensureSeededServices();
+      } catch (error) {
+        console.warn('[seed] Seed check failed on reconnect:', error?.message);
+      }
+      startOutboxWorker();
+    });
+  } else {
+    try {
+      await ensureSeededServices();
+    } catch (error) {
+      console.warn('[seed] Initial seed check failed:', error?.message);
+    }
+    startOutboxWorker();
   }
 
   httpServer = app.listen(env.port, '0.0.0.0', () => {

@@ -3,15 +3,29 @@ import {
   createAdminGalleryItem,
   updateAdminGalleryItem,
   uploadGalleryImageFile,
+  uploadGalleryVideoFile,
 } from '../../services/adminGalleryApi';
 
 const GALLERY_CATEGORIES = ['Lab', 'Team', 'Equipment', 'Research', 'Events'];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_VIDEO_SIZE_BYTES = 25 * 1024 * 1024;
+const ALLOWED_VIDEO_MIME_TYPES = ['video/mp4', 'video/webm'];
+const ALLOWED_VIDEO_EXTENSIONS = ['.mp4', '.webm'];
+
+function generateSubmissionKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `gal_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
   const isEditMode = Boolean(itemToEdit);
   const fileInputRef = useRef(null);
+  const videoInputRef = useRef(null);
+  const isSubmittingRef = useRef(false);
+  const submissionKeyRef = useRef(generateSubmissionKey());
 
   const [formData, setFormData] = useState({
     title: '',
@@ -23,6 +37,11 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
     storageKey: '',
     mimeType: '',
     fileSize: 0,
+    videoUrl: '',
+    videoStorageProvider: '',
+    videoStorageKey: '',
+    videoMimeType: '',
+    videoFileSize: 0,
     isActive: true,
     sortOrder: '',
   });
@@ -30,11 +49,20 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
+
+  const [selectedVideoFile, setSelectedVideoFile] = useState(null);
+  const [localVideoPreviewUrl, setLocalVideoPreviewUrl] = useState('');
+  const [videoUploadProgress, setVideoUploadProgress] = useState(0);
+  const [removeExistingVideo, setRemoveExistingVideo] = useState(false);
+
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
+
+    submissionKeyRef.current = generateSubmissionKey();
+    isSubmittingRef.current = false;
 
     if (itemToEdit) {
       setFormData({
@@ -47,6 +75,11 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         storageKey: itemToEdit.storageKey || '',
         mimeType: itemToEdit.mimeType || '',
         fileSize: itemToEdit.fileSize || 0,
+        videoUrl: itemToEdit.videoUrl || '',
+        videoStorageProvider: itemToEdit.videoStorageProvider || '',
+        videoStorageKey: itemToEdit.videoStorageKey || '',
+        videoMimeType: itemToEdit.videoMimeType || '',
+        videoFileSize: itemToEdit.videoFileSize || 0,
         isActive: itemToEdit.isActive !== false,
         sortOrder:
           itemToEdit.sortOrder !== undefined && itemToEdit.sortOrder !== null
@@ -64,6 +97,11 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         storageKey: '',
         mimeType: '',
         fileSize: 0,
+        videoUrl: '',
+        videoStorageProvider: '',
+        videoStorageKey: '',
+        videoMimeType: '',
+        videoFileSize: 0,
         isActive: true,
         sortOrder: '',
       });
@@ -72,6 +110,10 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
     setSelectedFile(null);
     setLocalPreviewUrl('');
     setUploadProgress(0);
+    setSelectedVideoFile(null);
+    setLocalVideoPreviewUrl('');
+    setVideoUploadProgress(0);
+    setRemoveExistingVideo(false);
     setErrorMessage('');
   }, [isOpen, itemToEdit]);
 
@@ -83,6 +125,15 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
       }
     };
   }, [localPreviewUrl]);
+
+  // Clean up video object URL on unmount or file change
+  useEffect(() => {
+    return () => {
+      if (localVideoPreviewUrl) {
+        URL.revokeObjectURL(localVideoPreviewUrl);
+      }
+    };
+  }, [localVideoPreviewUrl]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -132,8 +183,63 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleVideoFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setErrorMessage('');
+
+    const fileNameLower = String(file.name || '').toLowerCase();
+    const hasValidExtension = ALLOWED_VIDEO_EXTENSIONS.some((ext) => fileNameLower.endsWith(ext));
+    const normalizedMime = String(file.type || '').toLowerCase();
+    const hasValidMime = ALLOWED_VIDEO_MIME_TYPES.includes(normalizedMime);
+
+    if (!hasValidExtension || (normalizedMime && !hasValidMime)) {
+      setErrorMessage('Invalid video format. Please select an MP4 or WebM video.');
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > MAX_VIDEO_SIZE_BYTES) {
+      setErrorMessage('Video size exceeds the 25 MB limit. Please choose a smaller video.');
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+
+    if (localVideoPreviewUrl) {
+      URL.revokeObjectURL(localVideoPreviewUrl);
+    }
+
+    setSelectedVideoFile(file);
+    setLocalVideoPreviewUrl(URL.createObjectURL(file));
+    setRemoveExistingVideo(false);
+  };
+
+  const handleRemoveVideo = () => {
+    if (localVideoPreviewUrl) {
+      URL.revokeObjectURL(localVideoPreviewUrl);
+    }
+    setSelectedVideoFile(null);
+    setLocalVideoPreviewUrl('');
+    setVideoUploadProgress(0);
+    if (videoInputRef.current) videoInputRef.current.value = '';
+
+    if (formData.videoUrl) {
+      setRemoveExistingVideo(true);
+      setFormData((prev) => ({
+        ...prev,
+        videoUrl: '',
+        videoStorageProvider: '',
+        videoStorageKey: '',
+        videoMimeType: '',
+        videoFileSize: 0,
+      }));
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving || isSubmittingRef.current) return;
     setErrorMessage('');
 
     if (!formData.title.trim()) {
@@ -146,6 +252,7 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
       return;
     }
 
+    isSubmittingRef.current = true;
     setSaving(true);
     try {
       let imagePayload = {
@@ -171,6 +278,38 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         };
       }
 
+      let videoPayload = {};
+      if (selectedVideoFile) {
+        setVideoUploadProgress(5);
+        const uploadedVideo = await uploadGalleryVideoFile(selectedVideoFile, (pct) => {
+          setVideoUploadProgress(pct);
+        });
+        videoPayload = {
+          videoUrl: uploadedVideo.videoUrl,
+          videoStorageProvider: uploadedVideo.videoStorageProvider,
+          videoStorageKey: uploadedVideo.videoStorageKey,
+          videoMimeType: uploadedVideo.videoMimeType,
+          videoFileSize: uploadedVideo.videoFileSize,
+        };
+      } else if (removeExistingVideo) {
+        videoPayload = {
+          removeVideo: true,
+          videoUrl: '',
+          videoStorageProvider: '',
+          videoStorageKey: '',
+          videoMimeType: '',
+          videoFileSize: 0,
+        };
+      } else if (formData.videoUrl) {
+        videoPayload = {
+          videoUrl: formData.videoUrl,
+          videoStorageProvider: formData.videoStorageProvider,
+          videoStorageKey: formData.videoStorageKey,
+          videoMimeType: formData.videoMimeType,
+          videoFileSize: formData.videoFileSize,
+        };
+      }
+
       const payload = {
         title: formData.title.trim(),
         description: formData.description.trim(),
@@ -178,6 +317,7 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         imageAlt: formData.imageAlt.trim() || formData.title.trim(),
         isActive: Boolean(formData.isActive),
         ...imagePayload,
+        ...videoPayload,
       };
 
       if (formData.sortOrder !== '') {
@@ -188,7 +328,7 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
       if (isEditMode) {
         await updateAdminGalleryItem(itemToEdit._id, payload);
       } else {
-        await createAdminGalleryItem(payload);
+        await createAdminGalleryItem(payload, { idempotencyKey: submissionKeyRef.current });
       }
 
       onSaved();
@@ -201,15 +341,26 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         'Failed to save gallery item.';
       setErrorMessage(msg);
       setUploadProgress(0);
+      setVideoUploadProgress(0);
     } finally {
+      isSubmittingRef.current = false;
       setSaving(false);
     }
   };
 
   const activePreviewUrl = localPreviewUrl || formData.imageUrl;
+  const activeVideoPreviewUrl = localVideoPreviewUrl || formData.videoUrl;
+  const existingVideoName = formData.videoStorageKey
+    ? formData.videoStorageKey.split('/').pop()
+    : formData.videoUrl
+      ? formData.videoUrl.split('/').pop()
+      : '';
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="gallery-modal-title"
       className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
       onClick={() => !saving && onClose()}
     >
@@ -220,7 +371,7 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#352440] bg-[#120B18]">
           <div>
-            <h2 className="text-lg font-serif font-bold text-[#F5F2F8]">
+            <h2 id="gallery-modal-title" className="text-lg font-serif font-bold text-[#F5F2F8]">
               {isEditMode ? 'Edit Gallery Item' : 'Add Gallery Image'}
             </h2>
             <p className="text-xs text-[#AE9ABB] mt-0.5">
@@ -321,6 +472,9 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
                     <img
                       src={activePreviewUrl}
                       alt={formData.imageAlt || formData.title || 'Gallery preview'}
+                      width="320"
+                      height="144"
+                      decoding="async"
                       className="w-full h-36 object-cover rounded-lg border border-[#352440]"
                     />
                     <div className="text-[10px] text-[#AE9ABB] text-center truncate">
@@ -356,6 +510,106 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
                 placeholder="https://... or uploaded automatically"
                 className="w-full px-3.5 py-2 rounded-xl bg-[#0B0710] border border-[#352440] text-xs text-[#F5F2F8] placeholder-[#AE9ABB]/50 focus:outline-none focus:border-[#5A3798] disabled:opacity-50"
               />
+            </div>
+          </div>
+
+          {/* Optional Video Upload & Preview */}
+          <div className="space-y-3">
+            <label
+              htmlFor="gallery-video-upload"
+              className="block text-xs font-semibold uppercase tracking-wider text-[#AE9ABB]"
+            >
+              Upload Video (Optional)
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+              {/* Video Upload Box */}
+              <div className="p-4 rounded-xl border border-dashed border-[#5A3798]/50 bg-[#120B18]/70 space-y-3">
+                <input
+                  ref={videoInputRef}
+                  type="file"
+                  accept="video/mp4,video/webm,.mp4,.webm"
+                  onChange={handleVideoFileChange}
+                  disabled={saving}
+                  className="hidden"
+                  id="gallery-video-upload"
+                />
+                <label
+                  htmlFor="gallery-video-upload"
+                  className="flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-lg bg-[#0B0710] hover:bg-[#1a1025] border border-[#352440] cursor-pointer transition-colors text-center"
+                >
+                  <svg className="w-7 h-7 text-[#AE9ABB]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.75}
+                      d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
+                    />
+                  </svg>
+                  <span className="text-xs font-semibold text-[#F5F2F8]">
+                    {selectedVideoFile || formData.videoUrl ? 'Replace Video' : 'Select Video File'}
+                  </span>
+                  <span className="text-[11px] text-[#AE9ABB]">MP4 or WebM · Max 25 MB · Optional</span>
+                </label>
+
+                {(selectedVideoFile || formData.videoUrl) && (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#AE9ABB] bg-[#0B0710] px-3 py-1.5 rounded-lg border border-[#352440]">
+                    <span className="truncate font-mono" data-testid="selected-video-filename">
+                      {selectedVideoFile ? selectedVideoFile.name : existingVideoName}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={handleRemoveVideo}
+                      className="text-rose-300 hover:text-rose-200 flex-shrink-0 disabled:opacity-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+
+                {saving && videoUploadProgress > 0 && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] text-[#AE9ABB]">
+                      <span>Uploading video to storage...</span>
+                      <span>{videoUploadProgress}%</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-[#0B0710] rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#768340] transition-all duration-200"
+                        style={{ width: `${videoUploadProgress}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Video Preview Box */}
+              <div className="p-3 rounded-xl border border-[#352440] bg-[#0B0710] flex flex-col items-center justify-center min-h-[160px]">
+                {activeVideoPreviewUrl ? (
+                  <div className="w-full space-y-2">
+                    <video
+                      src={activeVideoPreviewUrl}
+                      controls
+                      muted
+                      playsInline
+                      preload="metadata"
+                      className="w-full h-36 rounded-lg border border-[#352440] bg-black object-cover"
+                    />
+                    <div className="text-[10px] text-[#AE9ABB] text-center truncate">
+                      {localVideoPreviewUrl
+                        ? 'Video preview (pending upload on save)'
+                        : `Current video (${formData.videoStorageProvider || 'stored'})`}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-[#AE9ABB]/60 text-center px-4">
+                    {removeExistingVideo
+                      ? 'Existing video will be removed when you save.'
+                      : 'Optional video preview appears here when an MP4 or WebM clip is attached.'}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -477,7 +731,7 @@ export default function GalleryModal({ isOpen, itemToEdit, onClose, onSaved }) {
               className="px-5 py-2 rounded-xl bg-[#5A3798] hover:bg-[#6a44ad] text-xs font-semibold text-[#F5F2F8] shadow-md shadow-[#5A3798]/25 transition-all disabled:opacity-50"
             >
               {saving
-                ? selectedFile
+                ? selectedFile || selectedVideoFile
                   ? 'Uploading & Saving...'
                   : 'Saving...'
                 : isEditMode

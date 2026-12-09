@@ -17,7 +17,7 @@ const colonyClusters = [
  * Uses turned LatheGeometry profiles and physical glass materials for realistic
  * laboratory refraction and specular highlights.
  */
-export default function CultureVessel({ isMobile }) {
+export default function CultureVessel({ isMobile, isHeroInView = true }) {
   const plateRef = useRef(null);
   const vialRef = useRef(null);
   const elapsedRef = useRef(0);
@@ -76,7 +76,7 @@ export default function CultureVessel({ isMobile }) {
   );
 
   useFrame((_, delta) => {
-    if (isMobile) {
+    if (isMobile || !isHeroInView) {
       return;
     }
 

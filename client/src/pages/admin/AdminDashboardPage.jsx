@@ -102,7 +102,7 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[#352440] bg-[#0B0710] p-1">
+          <div className="inline-flex flex-wrap rounded-lg border border-[#352440] bg-[#0B0710] p-1">
             {RANGE_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
@@ -408,8 +408,14 @@ export default function AdminDashboardPage() {
                       <img
                         src={item.imageUrl}
                         alt={item.imageAlt || item.title}
+                        width="400"
+                        height="224"
                         className="w-full h-full object-cover"
                         loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          e.currentTarget.style.opacity = '0.25';
+                        }}
                       />
                     </div>
                     <div className="p-3 space-y-1">

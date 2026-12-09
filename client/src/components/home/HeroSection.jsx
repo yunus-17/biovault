@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { animateHeroTextEntrance } from '../../utils/motionReveals.js';
 import SceneFallback from '../animations/SceneFallback.jsx';
 
 const MicroscopicScene = lazy(() => import('../animations/MicroscopicScene.jsx'));
@@ -54,6 +55,10 @@ export default function HeroSection() {
     };
   }, []);
 
+  useEffect(() => {
+    return animateHeroTextEntrance(heroRef.current, '[data-hero-text]');
+  }, []);
+
   return (
     <section ref={heroRef} id="hero" className="home-hero" aria-labelledby="hero-title">
       <div className="home-hero__scene" aria-hidden="true">
@@ -69,17 +74,17 @@ export default function HeroSection() {
       <div className="home-hero__content-wrap">
         <div className="home-hero__main">
           <div className="home-hero__content">
-            <p className="home-hero__brand">BIOVAULT</p>
-            <h1 id="hero-title">
+            <p className="home-hero__brand" data-hero-text>BIOVAULT</p>
+            <h1 id="hero-title" data-hero-text>
               <span>Preserving</span>
               <span className="home-hero__title-highlight">Microbial Life.</span>
               <span>Advancing Scientific</span>
               <span className="home-hero__title-finale">Discovery.</span>
             </h1>
-            <p className="home-hero__description">
+            <p className="home-hero__description" data-hero-text>
               Your partner in microbial identification, culture preservation and research solutions—working with bacterial, fungal, yeast and other microbial resources.
             </p>
-            <div className="home-hero__actions">
+            <div className="home-hero__actions" data-hero-text>
               <a className="hero-button hero-button--primary" href="#services">
                 Explore Our Services <span aria-hidden="true">↗</span>
               </a>

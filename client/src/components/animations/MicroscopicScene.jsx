@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { Component, Suspense } from 'react';
+import { Component, Suspense, useEffect, useState } from 'react';
 import { ACESFilmicToneMapping } from 'three';
 import CameraController from './CameraController.jsx';
 import CultureVessel from './CultureVessel.jsx';
@@ -31,6 +31,28 @@ export default function MicroscopicScene({
   isMobile,
   prefersReducedMotion,
 }) {
+  const [isHeroInView, setIsHeroInView] = useState(true);
+
+  useEffect(() => {
+    const heroElement = heroRef?.current;
+    if (!heroElement || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setIsHeroInView(entry.isIntersecting);
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0 },
+    );
+
+    observer.observe(heroElement);
+    return () => observer.disconnect();
+  }, [heroRef]);
+
   if (prefersReducedMotion) {
     return <SceneFallback />;
   }
@@ -48,7 +70,7 @@ export default function MicroscopicScene({
         }}
         dpr={isMobile ? 1 : [1, 1.5]}
         fallback={<SceneFallback />}
-        frameloop={isMobile ? 'demand' : 'always'}
+        frameloop={isMobile || !isHeroInView ? 'demand' : 'always'}
         gl={{
           alpha: true,
           antialias: !isMobile,
@@ -74,10 +96,11 @@ export default function MicroscopicScene({
           <CameraController
             heroRef={heroRef}
             isMobile={isMobile}
+            isHeroInView={isHeroInView}
             prefersReducedMotion={prefersReducedMotion}
           />
           <MicroscopeLens />
-          <CultureVessel isMobile={isMobile} />
+          <CultureVessel isMobile={isMobile} isHeroInView={isHeroInView} />
         </Suspense>
       </Canvas>
     </SceneErrorBoundary>

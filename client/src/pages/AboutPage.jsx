@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import TechText from '../components/TechText.jsx';
 import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import FutureRouteLink from '../components/common/FutureRouteLink.jsx';
 import FounderCard from '../components/about/FounderCard.jsx';
-
-gsap.registerPlugin(ScrollTrigger);
+import { animateSectionTextReveals } from '../utils/motionReveals.js';
 
 const whoWeArePillars = [
   'Sourcing',
@@ -107,22 +104,24 @@ const founders = [
     name: 'Ankitha M',
     designation: 'Co-Founder',
     initials: 'AM',
+    webpSrc: '/brand/ankitha.webp',
     imageSrc: '/brand/ankitha.JPG',
     staggerMs: 0,
     // Draft/sample biography — replace with verified founder bio
     draftBio:
-      'Draft profile: Co-Founder guiding BIOVAULT’s scientific direction, microbial culture banking practices, and research quality standards.',
+      'profile: Co-Founder guiding BIOVAULT’s scientific direction, microbial culture banking practices, and research quality standards.',
   },
   {
     key: 'janani',
     name: 'Janani',
     designation: 'Co-Founder',
     initials: 'J',
+    webpSrc: '/brand/janani.webp',
     imageSrc: '/brand/janani.JPG',
     staggerMs: 450,
     // Draft/sample biography — replace with verified founder bio
     draftBio:
-      'Draft profile: Co-Founder leading BIOVAULT’s operational development, institutional outreach, and structured laboratory workflows.',
+      'profile: Co-Founder leading BIOVAULT’s operational development, institutional outreach, and structured laboratory workflows.',
   },
 ];
 
@@ -146,23 +145,11 @@ export default function AboutPage() {
       return undefined;
     }
 
-    const ctx = gsap.context(() => {
-      gsap.from('[data-about-reveal]', {
-        y: 20,
-        opacity: 0,
-        duration: 0.65,
-        stagger: 0.08,
-        ease: 'power2.out',
-        clearProps: 'transform,opacity',
-        scrollTrigger: {
-          trigger: pageRef.current,
-          start: 'top 80%',
-          once: true,
-        },
-      });
-    }, pageRef);
-
-    return () => ctx.revert();
+    return animateSectionTextReveals(pageRef.current, {
+      sectionSelector: 'section',
+      itemSelector: '[data-about-reveal]',
+      start: 'top 86%',
+    });
   }, [prefersReducedMotion]);
 
   return (
@@ -175,7 +162,7 @@ export default function AboutPage() {
         aria-labelledby="about-hero-heading"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#AE9ABB] mb-4">
+          <p data-about-reveal className="text-xs font-bold uppercase tracking-[0.24em] text-[#AE9ABB] mb-4">
             BIOVAULT / OUR STORY
           </p>
           <h1 id="about-hero-heading" className="sr-only">
@@ -203,7 +190,7 @@ export default function AboutPage() {
               className="w-full h-full"
             />
           </div>
-          <p className="max-w-2xl mx-auto text-sm md:text-base text-[#F5F2F8]/80 leading-relaxed mt-2">
+          <p data-about-reveal className="max-w-2xl mx-auto text-sm md:text-base text-[#F5F2F8]/80 leading-relaxed mt-2">
             Inside BIOVAULT&rsquo;s commitment to microbial culture banking, authentication, and long-term preservation for scientific discovery.
           </p>
         </div>
@@ -242,14 +229,13 @@ export default function AboutPage() {
           </div>
 
           <div className="lg:col-span-5" data-about-reveal>
-            {/* TODO: replace with verified BIOVAULT laboratory photograph */}
-            <div className="aspect-[4/3] rounded-2xl border border-dashed border-[#51375B]/45 bg-[#F5F2F8]/30 p-8 flex flex-col items-center justify-center text-center">
-              <span className="text-xs font-bold uppercase tracking-[0.18em] text-[#51375B] mb-2">
-                Laboratory Imagery Placeholder
-              </span>
-              <p className="text-sm text-[#18101E]/85 max-w-xs">
-                Verified BIOVAULT culture banking and laboratory photograph to be placed here once supplied.
-              </p>
+            <div className="aspect-[4/3] overflow-hidden rounded-2xl">
+              <img
+                src="/images/services/biovault-laboratory.jpg"
+                alt="BIOVAULT microbial culture banking and laboratory"
+                className="h-full w-full object-cover"
+                loading="lazy"
+              />
             </div>
           </div>
         </div>
@@ -303,17 +289,18 @@ export default function AboutPage() {
         aria-labelledby="vision-mission-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#51375B] mb-3">
+          <p data-about-reveal className="text-xs font-bold uppercase tracking-[0.2em] text-[#51375B] mb-3">
             Purpose &amp; Principles
           </p>
           <h2
+            data-about-reveal
             id="vision-mission-title"
             className="font-serif text-3xl md:text-5xl font-semibold leading-tight mb-10"
           >
             Vision &amp; Mission
           </h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div data-about-reveal className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <article className="rounded-2xl border border-[#51375B]/30 bg-[#F5F2F8]/40 p-7 md:p-9">
               <span className="inline-block text-xs font-bold uppercase tracking-[0.2em] text-[#51375B] mb-3">
                 Our Vision
@@ -341,7 +328,7 @@ export default function AboutPage() {
         aria-labelledby="founders-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
-          <div className="max-w-3xl mb-10">
+          <div className="max-w-3xl mb-10" data-about-reveal>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#AE9ABB] mb-3">
               Leadership
             </p>
@@ -380,7 +367,7 @@ export default function AboutPage() {
         aria-labelledby="future-direction-title"
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto">
-          <div className="max-w-3xl mb-10">
+          <div className="max-w-3xl mb-10" data-about-reveal>
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#51375B] mb-3">
               Roadmap &amp; Growth
             </p>
@@ -421,20 +408,21 @@ export default function AboutPage() {
       >
         <div className="w-[min(100%-2.5rem,1440px)] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#AE9ABB] mb-2">
+            <p data-about-reveal className="text-xs font-bold uppercase tracking-[0.2em] text-[#AE9ABB] mb-2">
               Continue Exploring
             </p>
             <h2
+              data-about-reveal
               id="about-closing-cta"
               className="font-serif text-3xl md:text-5xl font-semibold leading-tight mb-3"
             >
               Ready to Explore Our Services or Connect?
             </h2>
-            <p className="text-sm md:text-base text-[#F5F2F8]/85 leading-relaxed">
+            <p data-about-reveal className="text-sm md:text-base text-[#F5F2F8]/85 leading-relaxed">
               Review our scientific service categories or reach out to discuss microbial culture banking requirements.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
+          <div data-about-reveal className="flex flex-wrap gap-3">
             <FutureRouteLink
               routeKey="services"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-[#768340] px-6 py-3 text-sm font-bold text-[#060409] transition hover:brightness-110"

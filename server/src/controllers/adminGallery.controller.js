@@ -2,10 +2,80 @@ import mongoose from 'mongoose';
 import GalleryItem, {
   GALLERY_CATEGORIES,
   GALLERY_STORAGE_PROVIDERS,
+  GALLERY_VIDEO_MIME_TYPES,
 } from '../models/GalleryItem.js';
 import { env } from '../config/env.js';
 import { recordAuditEvent } from '../services/audit/auditLogger.js';
-import { removeGalleryObject } from '../services/storage/galleryStorage.js';
+import {
+  removeGalleryObject,
+  removeGalleryVideoObject,
+} from '../services/storage/galleryStorage.js';
+
+const GALLERY_IDEMPOTENCY_TTL_MS = 60_000;
+const recentCreateSubmissions = new Map();
+
+function pruneRecentSubmissions(now = Date.now()) {
+  for (const [key, entry] of recentCreateSubmissions.entries()) {
+    if (now - entry.createdAt > GALLERY_IDEMPOTENCY_TTL_MS && !entry.pending) {
+      recentCreateSubmissions.delete(key);
+    }
+  }
+}
+
+function isSafeMediaUrl(value, { allowRelativeUploads = true } = {}) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (allowRelativeUploads && trimmed.startsWith('/uploads/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOptionalVideoInput({
+  videoUrl,
+  videoStorageProvider,
+  videoStorageKey,
+  videoMimeType,
+  videoFileSize,
+}) {
+  const cleanUrl = typeof videoUrl === 'string' ? videoUrl.trim() : '';
+  if (!cleanUrl) {
+    return {
+      videoUrl: '',
+      videoStorageProvider: '',
+      videoStorageKey: '',
+      videoMimeType: '',
+      videoFileSize: 0,
+    };
+  }
+
+  if (!isSafeMediaUrl(cleanUrl)) {
+    throw new Error('Video URL must be a valid HTTP(S) or stored upload URL.');
+  }
+
+  const cleanMime = typeof videoMimeType === 'string' ? videoMimeType.trim().toLowerCase() : '';
+  if (cleanMime && !GALLERY_VIDEO_MIME_TYPES.includes(cleanMime)) {
+    throw new Error('Unsupported video MIME type. Only MP4 and WebM are permitted.');
+  }
+
+  const cleanProvider = GALLERY_STORAGE_PROVIDERS.includes(videoStorageProvider)
+    ? videoStorageProvider
+    : cleanUrl.startsWith('/uploads/')
+      ? 'local'
+      : 'external_url';
+
+  return {
+    videoUrl: cleanUrl,
+    videoStorageProvider: cleanProvider,
+    videoStorageKey: typeof videoStorageKey === 'string' ? videoStorageKey.trim() : '',
+    videoMimeType: cleanMime,
+    videoFileSize: Math.max(0, Number(videoFileSize) || 0),
+  };
+}
 
 /**
  * POST /api/admin/gallery/upload
@@ -33,6 +103,39 @@ export async function uploadAdminGalleryImage(req, res) {
   return res.status(200).json({
     success: true,
     ...req.uploadedGalleryImage,
+  });
+}
+
+/**
+ * POST /api/admin/gallery/upload-video
+ * Upload an optional validated gallery video (MP4/WebM) to configured storage.
+ */
+export async function uploadAdminGalleryVideo(req, res) {
+  if (!req.uploadedGalleryVideo) {
+    return res.status(400).json({
+      error: {
+        message: 'No uploaded video found on request.',
+        code: 'NO_FILE_UPLOADED',
+      },
+    });
+  }
+
+  await recordAuditEvent({
+    request: req,
+    action: 'GALLERY_VIDEO_UPLOADED',
+    resourceType: 'gallery',
+    summary: 'Uploaded optional gallery video.',
+    metadata: {
+      storageProvider: req.uploadedGalleryVideo.videoStorageProvider || env.galleryStorageProvider,
+      videoMimeType: req.uploadedGalleryVideo.videoMimeType,
+      videoFileSize: req.uploadedGalleryVideo.videoFileSize,
+    },
+    success: true,
+  });
+
+  return res.status(200).json({
+    success: true,
+    ...req.uploadedGalleryVideo,
   });
 }
 
@@ -106,7 +209,7 @@ export async function getAdminGalleryItems(req, res) {
 
 /**
  * POST /api/admin/gallery
- * Create a new gallery item. Rolls back newly uploaded storage object if MongoDB save fails.
+ * Create a new gallery item. Rolls back newly uploaded image/video storage objects if MongoDB save fails.
  */
 export async function createAdminGalleryItem(req, res) {
   const {
@@ -119,26 +222,75 @@ export async function createAdminGalleryItem(req, res) {
     storageKey = '',
     mimeType = '',
     fileSize = 0,
+    videoUrl = '',
+    videoStorageProvider = '',
+    videoStorageKey = '',
+    videoMimeType = '',
+    videoFileSize = 0,
     isActive = true,
     sortOrder,
   } = req.body || {};
 
-  const rollbackUploadIfNeeded = async () => {
+  const idempotencyKeyRaw = req.get?.('x-idempotency-key') || req.body?.submissionKey || '';
+  const idempotencyKey =
+    typeof idempotencyKeyRaw === 'string' && idempotencyKeyRaw.trim()
+      ? `${req.admin?._id?.toString() || 'anon'}:${idempotencyKeyRaw.trim()}`
+      : '';
+
+  if (idempotencyKey) {
+    pruneRecentSubmissions();
+    const existingEntry = recentCreateSubmissions.get(idempotencyKey);
+    if (existingEntry) {
+      if (existingEntry.pending) {
+        return res.status(409).json({
+          error: {
+            message: 'This gallery submission is already being processed.',
+            code: 'DUPLICATE_SUBMISSION_IN_PROGRESS',
+          },
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        duplicate: true,
+        item: existingEntry.item,
+      });
+    }
+    recentCreateSubmissions.set(idempotencyKey, {
+      pending: true,
+      createdAt: Date.now(),
+    });
+  }
+
+  const rollbackUploadsIfNeeded = async () => {
+    const cleanups = [];
     if (storageKey && ['supabase', 'local'].includes(storageProvider)) {
-      await removeGalleryObject({ storageProvider, storageKey });
+      cleanups.push(removeGalleryObject({ storageProvider, storageKey }));
+    }
+    if (videoStorageKey && ['supabase', 'local'].includes(videoStorageProvider)) {
+      cleanups.push(
+        removeGalleryVideoObject({
+          storageProvider: videoStorageProvider,
+          storageKey: videoStorageKey,
+        }),
+      );
+    }
+    if (cleanups.length > 0) {
+      await Promise.all(cleanups);
     }
   };
 
   try {
     if (!title || typeof title !== 'string' || !title.trim()) {
-      await rollbackUploadIfNeeded();
+      await rollbackUploadsIfNeeded();
+      if (idempotencyKey) recentCreateSubmissions.delete(idempotencyKey);
       return res.status(400).json({
         error: { message: 'Gallery item title is required.', code: 'VALIDATION_ERROR' },
       });
     }
 
     if (!category || !GALLERY_CATEGORIES.includes(category)) {
-      await rollbackUploadIfNeeded();
+      await rollbackUploadsIfNeeded();
+      if (idempotencyKey) recentCreateSubmissions.delete(idempotencyKey);
       return res.status(400).json({
         error: {
           message: `Category must be one of: ${GALLERY_CATEGORIES.join(', ')}.`,
@@ -148,11 +300,20 @@ export async function createAdminGalleryItem(req, res) {
     }
 
     if (!imageUrl || typeof imageUrl !== 'string' || !imageUrl.trim()) {
-      await rollbackUploadIfNeeded();
+      await rollbackUploadsIfNeeded();
+      if (idempotencyKey) recentCreateSubmissions.delete(idempotencyKey);
       return res.status(400).json({
         error: { message: 'Image URL is required.', code: 'VALIDATION_ERROR' },
       });
     }
+
+    const normalizedVideo = normalizeOptionalVideoInput({
+      videoUrl,
+      videoStorageProvider,
+      videoStorageKey,
+      videoMimeType,
+      videoFileSize,
+    });
 
     let resolvedSortOrder = Number(sortOrder);
     if (!Number.isFinite(resolvedSortOrder) || sortOrder === '' || sortOrder === null || sortOrder === undefined) {
@@ -174,9 +335,18 @@ export async function createAdminGalleryItem(req, res) {
       storageKey: typeof storageKey === 'string' ? storageKey.trim() : '',
       mimeType: typeof mimeType === 'string' ? mimeType.trim() : '',
       fileSize: Number(fileSize) || 0,
+      ...normalizedVideo,
       isActive: Boolean(isActive),
       sortOrder: resolvedSortOrder,
     });
+
+    if (idempotencyKey) {
+      recentCreateSubmissions.set(idempotencyKey, {
+        pending: false,
+        createdAt: Date.now(),
+        item,
+      });
+    }
 
     await recordAuditEvent({
       request: req,
@@ -184,7 +354,12 @@ export async function createAdminGalleryItem(req, res) {
       resourceType: 'gallery',
       resourceId: item._id.toString(),
       summary: `Gallery item "${item.title}" created.`,
-      metadata: { category: item.category, storageProvider: item.storageProvider, isActive: item.isActive },
+      metadata: {
+        category: item.category,
+        storageProvider: item.storageProvider,
+        hasVideo: Boolean(item.videoUrl),
+        isActive: item.isActive,
+      },
       success: true,
     });
 
@@ -193,7 +368,8 @@ export async function createAdminGalleryItem(req, res) {
       item,
     });
   } catch (error) {
-    await rollbackUploadIfNeeded();
+    if (idempotencyKey) recentCreateSubmissions.delete(idempotencyKey);
+    await rollbackUploadsIfNeeded();
     console.error('[adminGallery] Error creating gallery item:', error);
     return res.status(400).json({
       error: {
@@ -207,9 +383,10 @@ export async function createAdminGalleryItem(req, res) {
 /**
  * PUT /api/admin/gallery/:id
  * Edit an existing gallery item.
- * Handles safe image replacement:
- *  - Never deletes the old storage object until MongoDB update succeeds.
- *  - If MongoDB update fails after a new upload, cleans up the newly uploaded object.
+ * Handles safe image and optional video replacement/removal:
+ *  - Never deletes old image or video storage objects until MongoDB update succeeds.
+ *  - If MongoDB update fails after new uploads, cleans up only the newly uploaded objects.
+ *  - Replacing or removing a video never deletes the existing image object.
  */
 export async function updateAdminGalleryItem(req, res) {
   const { id } = req.params;
@@ -222,19 +399,57 @@ export async function updateAdminGalleryItem(req, res) {
   const body = req.body || {};
   const incomingStorageKey = typeof body.storageKey === 'string' ? body.storageKey.trim() : undefined;
   const incomingStorageProvider = body.storageProvider;
+  const incomingVideoStorageKey =
+    typeof body.videoStorageKey === 'string' ? body.videoStorageKey.trim() : undefined;
+  const incomingVideoStorageProvider = body.videoStorageProvider;
 
   let existing = null;
-  let newUploadWasSupplied = false;
+  let newImageUploadWasSupplied = false;
+  let newVideoUploadWasSupplied = false;
+
+  const cleanupNewUploads = async () => {
+    const ops = [];
+    if (newImageUploadWasSupplied && incomingStorageKey) {
+      ops.push(
+        removeGalleryObject({
+          storageProvider: incomingStorageProvider,
+          storageKey: incomingStorageKey,
+        }),
+      );
+    }
+    if (newVideoUploadWasSupplied && incomingVideoStorageKey) {
+      ops.push(
+        removeGalleryVideoObject({
+          storageProvider: incomingVideoStorageProvider,
+          storageKey: incomingVideoStorageKey,
+        }),
+      );
+    }
+    if (ops.length > 0) await Promise.all(ops);
+  };
 
   try {
     existing = await GalleryItem.findById(id);
     if (!existing) {
+      const missingOps = [];
       if (incomingStorageKey && ['supabase', 'local'].includes(incomingStorageProvider)) {
-        await removeGalleryObject({
-          storageProvider: incomingStorageProvider,
-          storageKey: incomingStorageKey,
-        });
+        missingOps.push(
+          removeGalleryObject({
+            storageProvider: incomingStorageProvider,
+            storageKey: incomingStorageKey,
+          }),
+        );
       }
+      if (incomingVideoStorageKey && ['supabase', 'local'].includes(incomingVideoStorageProvider)) {
+        missingOps.push(
+          removeGalleryVideoObject({
+            storageProvider: incomingVideoStorageProvider,
+            storageKey: incomingVideoStorageKey,
+          }),
+        );
+      }
+      if (missingOps.length > 0) await Promise.all(missingOps);
+
       return res.status(404).json({
         error: { message: 'Gallery item not found.', code: 'NOT_FOUND' },
       });
@@ -244,10 +459,20 @@ export async function updateAdminGalleryItem(req, res) {
     const oldStorageKey = existing.storageKey;
     const oldImageUrl = existing.imageUrl;
 
-    newUploadWasSupplied = Boolean(
+    const oldVideoStorageProvider = existing.videoStorageProvider;
+    const oldVideoStorageKey = existing.videoStorageKey;
+    const oldVideoUrl = existing.videoUrl;
+
+    newImageUploadWasSupplied = Boolean(
       incomingStorageKey &&
         incomingStorageKey !== oldStorageKey &&
         ['supabase', 'local'].includes(incomingStorageProvider),
+    );
+
+    newVideoUploadWasSupplied = Boolean(
+      incomingVideoStorageKey &&
+        incomingVideoStorageKey !== oldVideoStorageKey &&
+        ['supabase', 'local'].includes(incomingVideoStorageProvider),
     );
 
     if (body.title !== undefined) {
@@ -292,6 +517,28 @@ export async function updateAdminGalleryItem(req, res) {
       existing.fileSize = Number(body.fileSize) || 0;
     }
 
+    // Handle optional video update / removal without disturbing image fields
+    if (body.removeVideo === true || body.videoUrl === '') {
+      existing.videoUrl = '';
+      existing.videoStorageProvider = '';
+      existing.videoStorageKey = '';
+      existing.videoMimeType = '';
+      existing.videoFileSize = 0;
+    } else if (body.videoUrl !== undefined) {
+      const normalizedVideo = normalizeOptionalVideoInput({
+        videoUrl: body.videoUrl,
+        videoStorageProvider: body.videoStorageProvider,
+        videoStorageKey: body.videoStorageKey,
+        videoMimeType: body.videoMimeType,
+        videoFileSize: body.videoFileSize,
+      });
+      existing.videoUrl = normalizedVideo.videoUrl;
+      existing.videoStorageProvider = normalizedVideo.videoStorageProvider;
+      existing.videoStorageKey = normalizedVideo.videoStorageKey;
+      existing.videoMimeType = normalizedVideo.videoMimeType;
+      existing.videoFileSize = normalizedVideo.videoFileSize;
+    }
+
     if (body.isActive !== undefined) {
       existing.isActive = Boolean(body.isActive);
     }
@@ -306,7 +553,7 @@ export async function updateAdminGalleryItem(req, res) {
     // Save MongoDB document first
     await existing.save();
 
-    // Only after MongoDB update succeeds, remove old storage object if image was replaced
+    // Only after MongoDB update succeeds, remove old image if image was replaced
     const imageWasReplaced =
       oldStorageKey &&
       ['supabase', 'local'].includes(oldStorageProvider) &&
@@ -319,13 +566,31 @@ export async function updateAdminGalleryItem(req, res) {
       });
     }
 
+    // Only after MongoDB update succeeds, remove old video if video was replaced or removed
+    const videoWasReplacedOrRemoved =
+      oldVideoStorageKey &&
+      ['supabase', 'local'].includes(oldVideoStorageProvider) &&
+      (existing.videoStorageKey !== oldVideoStorageKey || existing.videoUrl !== oldVideoUrl);
+
+    if (videoWasReplacedOrRemoved) {
+      await removeGalleryVideoObject({
+        storageProvider: oldVideoStorageProvider,
+        storageKey: oldVideoStorageKey,
+      });
+    }
+
     await recordAuditEvent({
       request: req,
       action: 'GALLERY_ITEM_UPDATED',
       resourceType: 'gallery',
       resourceId: existing._id.toString(),
       summary: `Gallery item "${existing.title}" updated.`,
-      metadata: { category: existing.category, storageProvider: existing.storageProvider, isActive: existing.isActive },
+      metadata: {
+        category: existing.category,
+        storageProvider: existing.storageProvider,
+        hasVideo: Boolean(existing.videoUrl),
+        isActive: existing.isActive,
+      },
       success: true,
     });
 
@@ -334,19 +599,84 @@ export async function updateAdminGalleryItem(req, res) {
       item: existing,
     });
   } catch (error) {
-    // If MongoDB update failed after a new image was uploaded, clean up the new upload
-    if (newUploadWasSupplied && incomingStorageKey) {
-      await removeGalleryObject({
-        storageProvider: incomingStorageProvider,
-        storageKey: incomingStorageKey,
-      });
-    }
+    await cleanupNewUploads();
     console.error('[adminGallery] Error updating gallery item:', error);
     return res.status(400).json({
       error: {
         message: error.message || 'Failed to update gallery item.',
         code: 'GALLERY_UPDATE_ERROR',
       },
+    });
+  }
+}
+
+/**
+ * DELETE /api/admin/gallery/:id
+ * Permanently delete a gallery item and clean up its associated image & optional video
+ * strictly after the MongoDB deletion succeeds.
+ */
+export async function deleteAdminGalleryItem(req, res) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        error: { message: 'Invalid gallery item ID.', code: 'INVALID_ID' },
+      });
+    }
+
+    const existing = await GalleryItem.findById(id).lean();
+    if (!existing) {
+      return res.status(404).json({
+        error: { message: 'Gallery item not found.', code: 'NOT_FOUND' },
+      });
+    }
+
+    // Delete MongoDB record first so storage is never deleted if DB fails
+    await GalleryItem.deleteOne({ _id: existing._id });
+
+    // Best-effort post-deletion cleanup for both stored image and optional video
+    const cleanupPromises = [];
+    if (existing.storageKey && ['supabase', 'local'].includes(existing.storageProvider)) {
+      cleanupPromises.push(
+        removeGalleryObject({
+          storageProvider: existing.storageProvider,
+          storageKey: existing.storageKey,
+        }),
+      );
+    }
+    if (existing.videoStorageKey && ['supabase', 'local'].includes(existing.videoStorageProvider)) {
+      cleanupPromises.push(
+        removeGalleryVideoObject({
+          storageProvider: existing.videoStorageProvider,
+          storageKey: existing.videoStorageKey,
+        }),
+      );
+    }
+    if (cleanupPromises.length > 0) {
+      await Promise.all(cleanupPromises);
+    }
+
+    await recordAuditEvent({
+      request: req,
+      action: 'GALLERY_ITEM_DELETED',
+      resourceType: 'gallery',
+      resourceId: existing._id.toString(),
+      summary: `Gallery item "${existing.title}" permanently deleted.`,
+      metadata: {
+        category: existing.category,
+        hadVideo: Boolean(existing.videoUrl),
+      },
+      success: true,
+    });
+
+    return res.status(200).json({
+      success: true,
+      deletedId: existing._id.toString(),
+    });
+  } catch (error) {
+    console.error('[adminGallery] Error deleting gallery item:', error);
+    return res.status(500).json({
+      error: { message: 'Failed to delete gallery item.', code: 'GALLERY_DELETE_ERROR' },
     });
   }
 }
