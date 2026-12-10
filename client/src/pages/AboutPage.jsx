@@ -113,7 +113,7 @@ const founders = [
   },
   {
     key: 'janani',
-    name: 'Janani Jyotsna',
+    name: 'R Janani Jyotsna',
     designation: 'Co-Founder',
     initials: 'J',
     webpSrc: '/brand/janani.webp',
