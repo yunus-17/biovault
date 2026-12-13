@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { LINKEDIN_URL, EMAIL, siteConfig } from '../../siteConfig.js';
+import { EMAIL, siteConfig } from '../../siteConfig.js';
 import FutureRouteLink from '../common/FutureRouteLink.jsx';
-import TopBar from './TopBar.jsx';
 
 export default function HomeHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -23,8 +22,6 @@ export default function HomeHeader() {
   }, [menuOpen]);
 
   return (
-    <>
-      <TopBar />
       <header className="home-header">
         <div className="home-header__inner">
           <Link
@@ -63,6 +60,20 @@ export default function HomeHeader() {
             className={`home-header__navigation${menuOpen ? ' is-open' : ''}`}
             aria-label="Main navigation"
           >
+            <div className="home-header__drawer-header">
+              <span className="home-header__drawer-title">Menu</span>
+              <button
+                type="button"
+                className="home-header__menu-close"
+                aria-label="Close navigation menu"
+                onClick={closeMenu}
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
             <Link to="/" onClick={closeMenu}>
               Home
             </Link>
@@ -93,14 +104,6 @@ export default function HomeHeader() {
             </FutureRouteLink>
             <div className="home-header__drawer-contact">
               <a
-                href="https://wa.me/919180251502"
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={closeMenu}
-              >
-                WhatsApp: +91 91802 51502
-              </a>
-              <a
                 href={`mailto:${EMAIL || 'biovault26@gmail.com'}`}
                 onClick={() => {
                   closeMenu();
@@ -113,6 +116,5 @@ export default function HomeHeader() {
           </nav>
         </div>
       </header>
-    </>
   );
 }

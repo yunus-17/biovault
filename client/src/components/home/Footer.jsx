@@ -138,6 +138,39 @@ export default function Footer() {
                 <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
               </svg>
             </a>
+            <a
+              href="https://wa.me/919180251502"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Chat with BIOVAULT on WhatsApp"
+              title="WhatsApp"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#AE9ABB]/45 bg-[#060409]/25 text-[#F5F2F8] hover:border-[#F5F2F8] hover:bg-[#F5F2F8]/15 transition-colors"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4.6 16.2A8.5 8.5 0 1 1 7.8 19.4L3.8 20.3Z"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  fill="currentColor"
+                  d="M15.4 13.7c-.2-.1-1.3-.6-1.5-.7-.2-.1-.3-.1-.5.1-.1.2-.5.7-.7.8-.1.2-.3.2-.5.1-.3-.1-1.1-.4-2.1-1.3-.8-.7-1.3-1.5-1.4-1.8-.2-.2 0-.4.1-.5.1-.1.2-.3.4-.4.1-.1.2-.2.2-.4.1-.1 0-.3 0-.4-.1-.1-.5-1.2-.7-1.7-.2-.4-.4-.4-.5-.4h-.4c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9 0 1.1.8 2.2.9 2.3.1.2 1.6 2.5 3.9 3.5.5.2 1 .4 1.3.5.5.2 1 .1 1.4.1.4-.1 1.3-.5 1.5-1.1.2-.5.2-1 .1-1.1-.1-.1-.2-.2-.5-.3Z"
+                />
+              </svg>
+            </a>
+            <a
+              href={`mailto:${EMAIL || 'biovault26@gmail.com'}`}
+              aria-label={`Email BIOVAULT at ${EMAIL || 'biovault26@gmail.com'}`}
+              title={`Email (${EMAIL || 'biovault26@gmail.com'})`}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#AE9ABB]/45 bg-[#060409]/25 text-[#F5F2F8] hover:border-[#F5F2F8] hover:bg-[#F5F2F8]/15 transition-colors"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="m3 7 9 6 9-6" />
+              </svg>
+            </a>
           </div>
           <FutureRouteLink
             routeKey="order"
