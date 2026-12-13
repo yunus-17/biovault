@@ -200,6 +200,133 @@ textarea:focus-visible {
 }
 
 /* ==========================================================================
+   A2. Continuous MSME Announcement Ticker — Deep Plum (#1C1026)
+   ========================================================================== */
+
+@keyframes msme-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.msme-ticker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 100%;
+  height: 50px;
+  overflow: hidden;
+  background: #1c1026;
+  border-bottom: 1px solid rgb(174 154 187 / 22%);
+  color: rgb(234 227 242 / 92%);
+  font-family: 'Manrope', sans-serif;
+}
+
+.msme-ticker__viewport {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  overflow: hidden;
+}
+
+.msme-ticker__track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: msme-ticker-scroll 46s linear infinite;
+}
+
+.msme-ticker__group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.msme-ticker__item {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding-right: 3rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+}
+
+.msme-ticker__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--bv-old-moss);
+  opacity: 0.92;
+}
+
+@media (max-width: 760px) {
+  .msme-ticker {
+    height: 42px;
+  }
+
+  .msme-ticker__track {
+    animation-duration: 42s;
+  }
+
+  .msme-ticker__item {
+    gap: 0.6rem;
+    padding-right: 2.25rem;
+    font-size: 0.78125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msme-ticker {
+    height: auto;
+    min-height: 48px;
+    padding: 0.65rem 1rem;
+  }
+
+  .msme-ticker__viewport {
+    justify-content: center;
+  }
+
+  .msme-ticker__track {
+    width: 100%;
+    max-width: 100%;
+    justify-content: center;
+    animation: none;
+    transform: none;
+  }
+
+  .msme-ticker__group {
+    width: 100%;
+    max-width: 100%;
+    justify-content: center;
+  }
+
+  .msme-ticker__group[aria-hidden='true'],
+  .msme-ticker__item[aria-hidden='true'] {
+    display: none;
+  }
+
+  .msme-ticker__item {
+    flex: 0 1 auto;
+    max-width: 100%;
+    padding-right: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    line-height: 1.45;
+  }
+}
+
+/* ==========================================================================
    B. Hero — Vampire Black (#060409) & Inside the Culture Vault
    ========================================================================== */
 

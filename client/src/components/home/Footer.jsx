@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { EMAIL, PHONE, siteConfig } from '../../siteConfig.js';
+import { EMAIL, siteConfig } from '../../siteConfig.js';
 import FutureRouteLink from '../common/FutureRouteLink.jsx';
 
 export default function Footer() {
@@ -56,17 +56,6 @@ export default function Footer() {
               Email:{' '}
               <a href={`mailto:${EMAIL || 'biovault26@gmail.com'}`} className="underline break-all">
                 {EMAIL || 'biovault26@gmail.com'}
-              </a>
-            </p>
-            <p>
-              WhatsApp:{' '}
-              <a
-                href="https://wa.me/919180251502"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                {PHONE || '+91 91802 51502'}
               </a>
             </p>
             <p className="pt-1">

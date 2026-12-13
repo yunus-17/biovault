@@ -5,6 +5,7 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import HeroSection from '../components/home/HeroSection.jsx';
 import HomeHeader from '../components/home/HomeHeader.jsx';
+import MsmeTicker from '../components/home/MsmeTicker.jsx';
 import AboutPreview from '../components/home/AboutPreview.jsx';
 import ServicesPreview from '../components/home/ServicesPreview.jsx';
 import GalleryPreview from '../components/home/GalleryPreview.jsx';
@@ -103,6 +104,7 @@ export default function HomePage() {
   return (
     <div className="home-page">
       <HomeHeader />
+      <MsmeTicker />
       <HeroSection />
       <AboutPreview />
       <ServicesPreview />

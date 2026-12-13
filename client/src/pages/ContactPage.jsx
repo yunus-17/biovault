@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { EMAIL } from '../siteConfig.js';
 import HomeHeader from '../components/home/HomeHeader.jsx';
 import Footer from '../components/home/Footer.jsx';
 import ContactCard from '../components/contact/ContactCard.jsx';
@@ -71,22 +72,14 @@ export default function ContactPage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+          <div className="max-w-xl mx-auto">
             <ContactCard
               type="email"
               label="Official Email"
-              value="biovault26@gmail.com"
-              href="mailto:biovault26@gmail.com"
+              value={EMAIL || 'biovault26@gmail.com'}
+              href={`mailto:${EMAIL || 'biovault26@gmail.com'}`}
               actionText="Connect via Email"
               description="Official correspondence, research collaboration requests, and strain acquisition enquiries."
-            />
-            <ContactCard
-              type="whatsapp"
-              label="WhatsApp Direct"
-              value="+91 91802 51502"
-              href="https://wa.me/919180251502"
-              actionText="Chat on WhatsApp"
-              description="Instant chat messaging for rapid inquiries, service timelines, and lab logistics."
             />
           </div>
         </div>
