@@ -9,7 +9,6 @@ import MsmeTicker from '../components/home/MsmeTicker.jsx';
 import AboutPreview from '../components/home/AboutPreview.jsx';
 import ServicesPreview from '../components/home/ServicesPreview.jsx';
 import GalleryPreview from '../components/home/GalleryPreview.jsx';
-import TrustInfo from '../components/home/TrustInfo.jsx';
 import FinalCTA from '../components/home/FinalCTA.jsx';
 import Footer from '../components/home/Footer.jsx';
 
@@ -109,7 +108,6 @@ export default function HomePage() {
       <AboutPreview />
       <ServicesPreview />
       <GalleryPreview />
-      <TrustInfo />
       <FinalCTA />
       <Footer />
     </div>
