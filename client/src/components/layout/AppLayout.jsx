@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 import RouteSeoSync from '../common/RouteSeoSync.jsx';
 import { FutureRouteProvider } from '../common/FutureRouteContext.jsx';
 import OrderNowCTA from '../common/OrderNowCTA.jsx';
+import FloatingWhatsAppButton from '../common/FloatingWhatsAppButton.jsx';
 
 export default function AppLayout() {
   return (
@@ -13,7 +14,10 @@ export default function AppLayout() {
       <main id="main-content" className="app-shell font-sans">
         <Outlet />
       </main>
-      <OrderNowCTA />
+      <div className="persistent-floating-actions">
+        <FloatingWhatsAppButton />
+        <OrderNowCTA />
+      </div>
     </FutureRouteProvider>
   );
 }

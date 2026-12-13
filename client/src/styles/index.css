@@ -1297,11 +1297,87 @@ textarea:focus-visible {
   }
 }
 
+@keyframes whatsapp-float-bounce {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+.persistent-floating-actions {
+  position: fixed;
+  z-index: 45;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.65rem;
+  pointer-events: none;
+}
+
+.persistent-whatsapp-cta {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgb(174 154 187 / 45%);
+  border-radius: 9999px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 10px 26px rgb(6 4 9 / 42%);
+  text-decoration: none;
+  will-change: transform;
+  animation: whatsapp-float-bounce 2.8s ease-in-out infinite;
+  transition:
+    border-color 180ms ease,
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.persistent-whatsapp-cta img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.1);
+}
+
+.persistent-whatsapp-cta:hover {
+  border-color: var(--bv-pearl);
+  filter: brightness(1.04);
+  box-shadow: 0 14px 30px rgb(6 4 9 / 52%);
+}
+
+.persistent-whatsapp-cta:focus-visible {
+  outline: 2px solid var(--bv-pearl);
+  outline-offset: 2px;
+}
+
 .persistent-order-cta {
   position: fixed;
   z-index: 45;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
+  pointer-events: auto;
+}
+
+.persistent-floating-actions .persistent-order-cta {
+  position: static;
+  right: auto;
+  bottom: auto;
+}
+
+@media (max-width: 760px) {
+  .persistent-whatsapp-cta {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .persistent-order-cta__button {
@@ -1483,10 +1559,16 @@ textarea:focus-visible {
     display: none;
     transition: none;
   }
+
+  .persistent-whatsapp-cta {
+    animation: none;
+    transform: none;
+  }
 }
 
 @media print {
   .no-print,
+  .persistent-floating-actions,
   .persistent-order-cta,
   .skip-link {
     display: none !important;
